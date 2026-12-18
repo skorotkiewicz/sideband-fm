@@ -1,8 +1,21 @@
 {
-  "name": "newrss",
-  "module": "index.ts",
+  "name": "sideband-fm",
+  "version": "0.1.0",
+  "description": "Sign and verify append-only blog feeds with Sideband",
   "type": "module",
+  "main": "./dist/main.js",
+  "types": "./dist/main.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/main.d.ts",
+      "import": "./dist/main.js"
+    }
+  },
+  "bin": { "sideband-fm": "dist/bin.js" },
+  "files": ["dist"],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
     "demo": "bun cli.ts",
     "dev": "bun --hot server.ts",
     "start": "bun server.ts",
@@ -10,16 +23,14 @@
     "typecheck": "bun check"
   },
   "devDependencies": {
-    "@types/bun": "latest"
-  },
-  "peerDependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@types/bun": "latest",
+    "lucide": "^1.94.0",
     "typescript": "^7"
   },
   "dependencies": {
-    "@fontsource-variable/dm-sans": "^5.3.1",
     "@noble/curves": "^2.5.1",
     "@noble/hashes": "^2.5.1",
-    "lucide": "^1.94.0",
     "zod": "^4.6.7"
   }
 }

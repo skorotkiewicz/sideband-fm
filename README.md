@@ -1,8 +1,42 @@
-# Sideband · newRSS prototype
+# Sideband · `sideband-fm`
 
 A Bun + TypeScript feed library and a local reader for signed, append-only publications. The demo has seven fictional stations, twelve original stories and no external content requests.
 
-## Run
+## Library: publish a Markdown blog
+
+Use `sideband()` from `sideband-fm` to publish a blog. It reads Markdown, signs new posts and edits, and writes the feed files. You don’t need to call the low-level functions yourself.
+
+### One-time setup
+
+To try the unpublished build, run `bun install` and `npm pack` in this repository. Then run these commands from your blog project, **outside the public web root**:
+
+```sh
+bun add /path/to/sideband-fm-0.1.0.tgz
+bunx sideband-fm init
+```
+
+Keep `.sideband/` private and backed up. It holds a plaintext signing key and your publication history. Do not copy it into a public directory or commit it. Running `init` again refuses to overwrite an existing identity.
+
+### Publish on each build
+
+Call `sideband()` from your blog’s build script. It loads the signing key created by `init`:
+
+```ts
+import { sideband } from "sideband-fm";
+
+await sideband({
+  name: "My Blog",
+  url: "https://example.com",
+  source: "./posts",
+  output: "./public/sideband",
+});
+```
+
+- The publisher reads top-level `.md` files as plain text (up to 12,000 characters per story). A leading `# Heading` supplies the title. Filenames identify posts: edits become signed amendments, unchanged posts are skipped, and removing files does not retract posts.
+- Deploy `feed.json`, `head.json` and `events.json` from the output directory. Optional `name` and `url` are descriptive metadata in `feed.json`, not signed identity proofs. Rebuild and deploy at least weekly before the signed head expires.
+- The demo reader still uses its own station catalog, not arbitrary blog URLs.
+
+## Run the demo from source
 
 ```sh
 bun install
@@ -21,12 +55,12 @@ Restart the server after changing the browser code; it bundles the app at startu
 - **Pirate radio:** bookmark a story, export a JSON bundle and verify it locally. Try changing a word in the file; verification should fail. This works offline in an already-open tab. A valid signature proves authorship under a particular key, not freshness or the truth of a claim.
 - **Stations:** use **+** to manage follows. Press `/` to search. Read state, bookmarks and follows stay in browser storage.
 
-## Library
+## Low-level API: custom publishers and readers
 
-`index.ts` exposes `createIdentity`, `publish`, `verify`, `signHead`, `sync` and `replay`. The app uses the same verification code as the CLI. See `cli.ts` for a complete example.
+The same `sideband-fm` package also exports `createIdentity`, `publish`, `verify`, `signHead`, `sync` and `replay`. Use these when you need to create or verify individual events. This standalone example creates a temporary identity, not the persistent blog identity from `init`.
 
 ```ts
-import { createIdentity, publish, signHead, sync, replay } from './index';
+import { createIdentity, publish, signHead, sync, replay } from 'sideband-fm';
 
 const publisher = createIdentity();
 const event = publish(publisher, undefined, {

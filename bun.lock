@@ -3,18 +3,16 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "newrss",
+      "name": "sideband-fm",
       "dependencies": {
-        "@fontsource-variable/dm-sans": "^5.3.1",
         "@noble/curves": "^2.5.1",
         "@noble/hashes": "^2.5.1",
-        "lucide": "^1.94.0",
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@fontsource-variable/dm-sans": "^5.3.1",
         "@types/bun": "latest",
-      },
-      "peerDependencies": {
+        "lucide": "^1.94.0",
         "typescript": "^7",
       },
     },
