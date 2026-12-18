@@ -304,8 +304,8 @@ function stationManager() {
   modal(
     'Tune in',
     `<form id="add-station">
-      <label for="station-url">Sideband feed URL</label>
-      <input id="station-url" type="url" placeholder="https://example.com/sideband/feed.json" required maxlength="2048" autocomplete="off" />
+      <label for="station-url">Blog or Sideband feed URL</label>
+      <input id="station-url" type="text" inputmode="url" spellcheck="false" autocapitalize="none" placeholder="example.com or a feed.json URL" required maxlength="2048" autocomplete="off" />
       <button class="primary wide" type="submit">${icon('shield', 17)}Verify feed</button>
       <div id="feed-status" role="status"></div>
     </form>
@@ -333,7 +333,7 @@ function stationManager() {
   form.onsubmit = async (e) => {
     e.preventDefault();
     verify.disabled = field.disabled = true;
-    feedback.textContent = 'Checking the signed feed…';
+    feedback.textContent = 'Finding and verifying the feed…';
     try {
       const result = await preview(field.value);
       if (!dialog.open || !form.isConnected) return;

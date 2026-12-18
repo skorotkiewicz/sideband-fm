@@ -1,6 +1,6 @@
 # Sideband · `sideband-fm`
 
-A Bun + TypeScript feed library and a local reader for signed, append-only publications. The demo has seven fictional stations, twelve original stories and no external content requests until you add a feed.
+A Bun + TypeScript feed library and a local reader for signed, append-only publications. The demo has seven fictional stations, twelve original stories and no external content requests until you look up a blog or feed.
 
 ## Library: publish a Markdown blog
 
@@ -49,9 +49,18 @@ Run the publisher again and sync the reader. The first standalone image is the c
 
 ### Read your feed
 
-In the reader, open **Stations → +**, paste the URL ending in `feed.json`, and choose **Verify feed**. Compare the public key with the one from `init`, then click **Subscribe**. The reader saves the pinned key and checks for updates on reload or sync.
+Open **Stations → +**, enter a domain (`example.com`), a blog URL, or a direct `feed.json` URL and click **Verify feed**. Check the discovered URL and compare the public key with the one from `init` before clicking **Subscribe**. Subsequent syncs use the saved manifest URL and pinned key, not the blog page.
 
-For local testing, `http://127.0.0.1:3001/public/sideband/feed.json` works when your blog is served on port 3001. The reader's loopback preview supports the three public JSON files under `/public/sideband/` or `/sideband/` only. Prefer serving just the `public/` directory to keep the signing key private. For hosted feeds, use HTTPS and allow the reader origin via CORS on all three files.
+For automatic discovery, serve the feed at `/sideband/feed.json` or advertise a different same-origin location in the blog’s HTML `<head>`:
+
+```html
+<link rel="alternate" type="application/vnd.sideband+json" href="/news/sideband/feed.json">
+```
+
+The reader tries the advertised link first, then `/sideband/feed.json`, then `/.well-known/sideband.json` (a Sideband manifest with `head.json` and `events.json` beside it). For local development it also checks `/public/sideband/feed.json`. Direct manifest URLs skip discovery. Once a manifest is found, verification failures stop the lookup.
+
+- **Hosted blogs:** use HTTPS and allow the reader origin via CORS on all three JSON files. For HTML discovery, also enable CORS on the blog page. Use the final URL, not a redirect.
+- **Local testing:** enter `127.0.0.1:3001` or `localhost:3001`. The loopback preview supports the three public JSON files under `/public/sideband/` or `/sideband/` without CORS. Serve only the `public/` directory to keep the signing key private.
 
 ## Run the demo from source
 
@@ -101,4 +110,4 @@ console.log(replay(verified).posts.get(1)?.story.title);
 
 - The local demo generates a single Ed25519 key per station in `.cache/demo-keys.json` (ignored by Git). These are plaintext development secrets. The reader trusts the same-origin catalog on first use and pins it thereafter. If you intentionally reset demo keys, clear browser site data, too.
 - `post`, `amend`, `retract` and `move` are supported by the library. `move` records a host hint; this demo never follows arbitrary URLs. The reader renders plain text and locally supplied cover art only.
-- No production root-key delegation or rotation, independent fork witnesses, third-party station discovery, RSS/Atom adapter, or offline cold start yet. An isolated reader cannot detect every split view. See `plan.md` for the larger design.
+- No production root-key delegation or rotation, independent fork witnesses, RSS/Atom adapter, or offline cold start yet. An isolated reader cannot detect every split view. See `plan.md` for the larger design.

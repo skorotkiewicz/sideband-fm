@@ -1,7 +1,8 @@
 import { replay, sync, type FeedEvent, type Story } from '../index';
 import { stations as demos } from '../stations';
 import { coverFor } from './rewind';
-import { feedUrl, integrityReason, json, loadFeed, type Snapshot, type Source } from './feed';
+import { discoverFeed } from './discovery';
+import { integrityReason, json, loadFeed, type Snapshot, type Source } from './feed';
 
 export type Signal = Story & {
   cover?: string;
@@ -27,10 +28,10 @@ function commit(i: number, snapshot: Snapshot) {
 }
 
 export async function preview(raw: string) {
-  const url = feedUrl(raw);
-  const known = sources.find((s) => s.url === url);
+  const manifest = await discoverFeed(raw);
+  const known = sources.find((s) => s.url === manifest.url);
   const saved = known ? cache.get(pinnedStation(known.pin)) : undefined;
-  const { source, snapshot } = await loadFeed(url, known, saved);
+  const { source, snapshot } = await loadFeed(manifest, known, saved);
   const count = replay(snapshot.log).posts.size;
   return {
     source,
