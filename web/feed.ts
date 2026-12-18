@@ -1,0 +1,89 @@
+import { sync, type FeedEvent, type Head } from '../index';
+
+export type Snapshot = { head: Head; log: FeedEvent[] };
+export type Source = { url: string; name: string; pin: string };
+
+export async function json(response: Response) {
+  if (!response.ok || !response.body) throw new Error('Station unavailable');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let length = 0,
+    text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return JSON.parse(text + decoder.decode());
+    length += value.byteLength;
+    if (length > 2_000_000) {
+      await reader.cancel();
+      throw new Error('Response too large');
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+export function feedUrl(raw: string) {
+  const url = URL.parse(raw.trim());
+  if (
+    !url ||
+    url.username ||
+    url.password ||
+    (url.protocol !== 'https:' &&
+      !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))
+  ) {
+    throw new Error('Use an HTTPS feed URL or a local HTTP address.');
+  }
+  url.pathname = url.pathname.replace(/feed%2ejson$/i, 'feed.json');
+  if (!url.pathname.endsWith('/feed.json')) throw new Error('Paste the URL ending in /feed.json.');
+  url.hash = '';
+  return url.href;
+}
+
+// Read only the three sibling files written by the publisher. The public site
+// URL and display name in the manifest are not trusted as routing instructions.
+export async function loadFeed(
+  raw: string,
+  known?: Source,
+  saved?: Snapshot,
+): Promise<{ source: Source; snapshot: Snapshot }> {
+  const url = new URL(feedUrl(raw));
+  const local =
+    ['http://127.0.0.1:3001', 'http://localhost:3001'].includes(url.origin) &&
+    /^\/(public\/)?sideband\/feed\.json$/.test(url.pathname) &&
+    !url.search;
+  const read = async (file: string) => {
+    const target = file === 'feed.json' ? url : new URL(file, url);
+    return json(
+      await fetch(local ? `/local-blog${target.pathname}` : target.href, {
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10000),
+      }),
+    );
+  };
+  const feed = await read('feed.json');
+  if (
+    typeof feed?.pin !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(feed.pin) ||
+    feed.head !== 'head.json' ||
+    feed.events !== 'events.json'
+  )
+    throw new Error('Not a Sideband feed.');
+  if (known && known.pin !== feed.pin) throw new Error('Station key changed. Kept the pinned key.');
+  const name = typeof feed.name === 'string' && feed.name.trim() ? feed.name.trim().slice(0, 80) : url.host;
+  const source: Source = known ?? { url: url.href, pin: feed.pin, name };
+  const head = await read('head.json');
+  const current = saved?.log ?? [];
+  if (head?.seq > current.length + 2048) throw new Error('Sync limit exceeded');
+  let events: unknown[] | undefined;
+  const log = await sync(source.pin, current, head, async (i, n) => {
+    if (!events) {
+      const all = await read('events.json');
+      if (!Array.isArray(all) || all.length < head.seq) throw new Error('Incomplete event log');
+      events = all;
+    }
+    return events.slice(i, i + n);
+  });
+  return { source, snapshot: { head, log } };
+}

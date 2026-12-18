@@ -1,6 +1,6 @@
 # Sideband · `sideband-fm`
 
-A Bun + TypeScript feed library and a local reader for signed, append-only publications. The demo has seven fictional stations, twelve original stories and no external content requests.
+A Bun + TypeScript feed library and a local reader for signed, append-only publications. The demo has seven fictional stations, twelve original stories and no external content requests until you add a feed.
 
 ## Library: publish a Markdown blog
 
@@ -34,7 +34,24 @@ await sideband({
 
 - The publisher reads top-level `.md` files as plain text (up to 12,000 characters per story). A leading `# Heading` supplies the title. Filenames identify posts: edits become signed amendments, unchanged posts are skipped, and removing files does not retract posts.
 - Deploy `feed.json`, `head.json` and `events.json` from the output directory. Optional `name` and `url` are descriptive metadata in `feed.json`, not signed identity proofs. Rebuild and deploy at least weekly before the signed head expires.
-- The demo reader still uses its own station catalog, not arbitrary blog URLs.
+
+### Add a cover image
+
+Put a PNG, JPEG or WebP file (up to 192 KiB) beside the Markdown file. For `posts/hello.md` and `posts/sunrise.jpg`, use a standalone image line:
+
+```md
+![Sunrise over the lake](sunrise.jpg)
+
+Hi!
+```
+
+Run the publisher again and sync the reader. The first standalone image is the cover in the list and the article. Its bytes and alt text are part of the signed story, so changing only the image creates an amendment. Use a simple filename without spaces, not a URL, symlink or parent path. Images are embedded in `events.json`; the current reader limits the entire log to 2 MB, including old revisions. Older readers with a strict text-only schema must be updated before they can verify stories with images.
+
+### Read your feed
+
+In the reader, open **Stations → +**, paste the URL ending in `feed.json`, and choose **Verify feed**. Compare the public key with the one from `init`, then click **Subscribe**. The reader saves the pinned key and checks for updates on reload or sync.
+
+For local testing, `http://127.0.0.1:3001/public/sideband/feed.json` works when your blog is served on port 3001. The reader's loopback preview supports the three public JSON files under `/public/sideband/` or `/sideband/` only. Prefer serving just the `public/` directory to keep the signing key private. For hosted feeds, use HTTPS and allow the reader origin via CORS on all three files.
 
 ## Run the demo from source
 

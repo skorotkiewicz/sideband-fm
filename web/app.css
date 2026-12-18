@@ -250,7 +250,7 @@ nav h3 {
   color: var(--ink);
 }
 .station-icon {
-  background: var(--color);
+  background: var(--color, #c4b5fc);
   flex: none;
   display: inline-grid;
   place-items: center;
@@ -1226,4 +1226,45 @@ summary {
     animation: none !important;
     transition: none !important;
   }
+}
+#add-station {
+  margin: 22px 0;
+  font-weight: 650;
+}
+#station-url {
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid #bcbab3;
+  border-radius: 9px;
+  padding: 11px;
+  font-size: 15px;
+  font-weight: 450;
+  background: white;
+}
+#station-url:focus {
+  outline: 2px solid #6752df;
+}
+#add-station button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+#feed-status:not(:empty) {
+  margin-top: 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.station-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.byline button:first-child {
+  min-width: 0;
+}
+.selection button {
+  flex-shrink: 0;
+}
+.section-title h2,
+.panel p {
+  overflow-wrap: anywhere;
 }

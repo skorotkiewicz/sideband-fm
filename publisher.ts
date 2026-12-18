@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createIdentity, publish, replay, signHead, sync, type FeedEvent, type Story } from './index.js';
+import {
+  MAX_COVER_BYTES,
+  createIdentity,
+  publish,
+  replay,
+  signHead,
+  sync,
+  type FeedEvent,
+  type Story,
+} from './index.js';
 
 export type SidebandOptions = {
   source: string;
@@ -33,8 +42,41 @@ async function history(pin: string) {
   }
 }
 
-function markdown(file: string, text: string): Story {
-  const body = text.trim();
+// Accept a single standalone Markdown image next to the post. Never read arbitrary
+// paths or follow a link out of the posts directory when signing user content.
+async function readCover(
+  source: string,
+  filename: string,
+  alt: string,
+): Promise<NonNullable<Story['image']>> {
+  if (!/^[a-z0-9][a-z0-9_.-]*\.(?:png|jpe?g|webp)$/i.test(filename)) {
+    throw new Error('Use a local PNG, JPEG or WebP filename next to the Markdown post.');
+  }
+  const path = join(source, filename);
+  const info = await lstat(path);
+  if (!info.isFile() || info.size > MAX_COVER_BYTES)
+    throw new Error(`Cover must be a regular file up to 192 KiB: ${filename}`);
+  const data = await readFile(path);
+  const type = /\.png$/i.test(filename)
+    ? 'image/png'
+    : /\.webp$/i.test(filename)
+      ? 'image/webp'
+      : 'image/jpeg';
+  const valid =
+    type === 'image/png'
+      ? data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'
+      : type === 'image/webp'
+        ? data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP'
+        : data.subarray(0, 3).toString('hex') === 'ffd8ff';
+  if (!valid) throw new Error(`Cover does not match the image type: ${filename}`);
+  return { type, alt, data: data.toString('base64') };
+}
+
+async function markdown(source: string, file: string): Promise<Story> {
+  const text = (await readFile(join(source, file), 'utf8')).trim();
+  const cover = /^!\[([^\]\r\n]*)\]\((?:\.\/)?([^()\r\n]+)\)[ \t]*$/m.exec(text);
+  const image = cover ? await readCover(source, cover[2]!, cover[1]!) : undefined;
+  const body = cover ? text.replace(cover[0], '').trim() || image?.alt || file.slice(0, -3) : text;
   const title = /^#\s+([^\n]+)/.exec(body)?.[1]?.trim() || file.slice(0, -3);
   const summary =
     body
@@ -43,7 +85,7 @@ function markdown(file: string, text: string): Story {
       .slice(0, 400)
       .toWellFormed() || title;
   const minutes = Math.max(1, Math.ceil(body.split(/\s+/).length / 220));
-  return { title, summary, body, minutes, topic: 'Tech', art: 0, clue: false };
+  return { title, summary, body, minutes, topic: 'Tech', art: 0, clue: false, ...(image ? { image } : {}) };
 }
 
 /** Publish local Markdown as a static feed. Run from the initialized blog project. */
@@ -67,16 +109,29 @@ export async function sideband({ source, output, name, url }: SidebandOptions) {
       .map((e) => e.name)
       .sort();
     for (const file of names) {
-      const story = markdown(file, await readFile(join(source, file), 'utf8'));
+      const story = await markdown(source, file);
       const target = files.get(file);
       if (target === undefined) {
         log.push(publish(key, log.at(-1), { type: 'post', story }));
         files.set(file, log.length);
-      } else if (posts.get(target)?.story.body !== story.body) {
+      } else {
+        const previous = posts.get(target)?.story;
+        if (
+          previous?.body === story.body &&
+          previous.image?.data === story.image?.data &&
+          previous.image?.alt === story.image?.alt &&
+          previous.image?.type === story.image?.type
+        )
+          continue;
         log.push(publish(key, log.at(-1), { type: 'amend', target, story }));
       }
     }
     if (!log.length) throw new Error('No Markdown posts found');
+    if (Buffer.byteLength(JSON.stringify(log)) > 2_000_000) {
+      throw new Error(
+        'Feed exceeds the current reader limit of 2 MB. Reduce the cover size before publishing.',
+      );
+    }
     const head = signHead(key, log.at(-1)!, Date.now() + 7 * 86400_000);
     await mkdir(output, { recursive: true });
     await writeJSON('.sideband/history.json', { head, log, files: [...files] });

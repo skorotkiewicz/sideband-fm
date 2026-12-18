@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sync } from './index';
+import { sync, verify } from './index';
 
 test('sideband-fm init and publisher share an identity across clean builds', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'sideband-blog-'));
@@ -36,6 +36,41 @@ test('sideband-fm init and publisher share an identity across clean builds', asy
     expect(events.length).toBe(2);
     expect(events[1]!.payload).toMatchObject({ type: 'amend', target: 1 });
     expect(JSON.stringify(events)).not.toContain(secret);
+
+    const cover = join(cwd, 'posts/cover.png');
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+      'base64',
+    );
+    await writeFile(cover, png);
+    await writeFile(file, '![A sunset](cover.png)\n\nhi');
+    expect(build().exitCode).toBe(0);
+    const withCover = (await json('public/events.json'))[2];
+    expect(verify(first.feed, withCover, events[1]).payload).toMatchObject({
+      type: 'amend',
+      target: 1,
+      story: {
+        body: 'hi',
+        summary: 'hi',
+        image: { type: 'image/png', alt: 'A sunset', data: png.toString('base64') },
+      },
+    });
+    withCover.payload.story.image.data = 'AAAA';
+    expect(() => verify(first.feed, withCover, events[1])).toThrow('signature');
+    expect(build().exitCode).toBe(0);
+    expect((await json('public/head.json')).seq).toBe(3);
+    await writeFile(
+      cover,
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    );
+    expect(build().exitCode).toBe(0);
+    expect((await json('public/head.json')).seq).toBe(4);
+    await writeFile(file, '![Oops](../cover.png)\n\nhi');
+    expect(build().exitCode).not.toBe(0);
+    expect((await json('public/head.json')).seq).toBe(4);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

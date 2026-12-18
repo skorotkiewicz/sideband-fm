@@ -13,6 +13,20 @@ const text = (max: number) =>
     .min(1)
     .max(max)
     .refine((s) => s.isWellFormed());
+// A small inline cover is authenticated with the rest of the story. No URLs or SVG.
+export const MAX_COVER_BYTES = 192 * 1024;
+const image = z.strictObject({
+  type: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  alt: z
+    .string()
+    .max(300)
+    .refine((s) => s.isWellFormed()),
+  data: z
+    .string()
+    .min(1)
+    .max((MAX_COVER_BYTES / 3) * 4)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+});
 const story = z.strictObject({
   title: text(200),
   summary: text(400),
@@ -20,6 +34,7 @@ const story = z.strictObject({
   topic: z.enum(['Culture', 'Nature', 'Design', 'Tech']),
   minutes: seq.max(60),
   art: z.int().min(0).max(11),
+  image: image.optional(),
   clue: z.boolean(),
 });
 const payload = z.discriminatedUnion('type', [

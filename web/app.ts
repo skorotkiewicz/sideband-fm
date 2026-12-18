@@ -39,9 +39,9 @@ import {
   CircleCheck,
   BookmarkCheck,
 } from 'lucide';
-import { stations } from '../stations';
+import { feedUrl } from './feed';
 import { bundle, openBundle } from '../bundle';
-import { pins, refresh, restore, signals, type Signal } from './store';
+import { pinnedStation, preview, refresh, restore, signals, stations, type Signal } from './store';
 import { mixtape } from './mix';
 import { hash } from '../index';
 
@@ -99,7 +99,7 @@ const esc = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const glyphs = [Radio, null, MountainSnow, Flower, Orbit, Disc3, Moon];
 function stationIcon(i: number) {
-  const glyph = glyphs[i];
+  const glyph = i < glyphs.length ? glyphs[i] : RadioTower;
   return `<span class="station-icon s${i}">${glyph ? svg(glyph, 18, '') : `<svg width="19" height="19" viewBox="0 0 13 13" fill="currentColor"><path fill-rule="evenodd" d="M3 1h1v1H3zm6 0h1v1H9zM4 2h1v1H4zm4 0h1v1H8zM3 3h7v1h1v1h1v1h1v4h-2V8h-1v3H8v-1H5v1H3V8H2v2H0V6h1V5h1V4h1zm0 2v2h2V5zm5 0v2h2V5zM1 11h2v1H1zm9 0h2v1h-2z"/></svg>`}</span>`;
 }
 const action = (id: string, label: string, cls = '') =>
@@ -165,7 +165,7 @@ function renderSide() {
     </nav>
     <nav aria-label="Stations" id="stations">
       <h3>Stations ${tool('stations', 'Manage stations', 'plus', 20)}</h3>
-      ${following.map((i) => action(`station:${i}`, `${stationIcon(i)}${stations[i]}<span class="count">${count(items.filter((s) => s.station === i))}</span>`, chosen(`station:${i}`))).join('')}
+      ${following.map((i) => action(`station:${i}`, `${stationIcon(i)}<span class="station-name">${esc(stations[i]!)}</span><span class="count">${count(items.filter((s) => s.station === i))}</span>`, chosen(`station:${i}`))).join('')}
       ${!following.length ? action('stations', 'Find stations', 'nav-item') : ''}
     </nav>
     <button class="secret" data-action="secret">
@@ -189,7 +189,7 @@ function renderHero() {
   </section>`;
 }
 function byline(s: Signal) {
-  return `<div class="byline">${action(`station:${s.station}`, `${stationIcon(s.station)}${stations[s.station]}`)}${tool('proof:' + s.id, 'Inspect verified signature', 'badge', 17)}<span>·</span><time>${age(s.time)}</time></div>`;
+  return `<div class="byline">${action(`station:${s.station}`, `${stationIcon(s.station)}<span class="station-name">${esc(stations[s.station]!)}</span>`)}${tool('proof:' + s.id, 'Inspect verified signature', 'badge', 17)}<span>·</span><time>${age(s.time)}</time></div>`;
 }
 function bookmark(s: Signal) {
   const on = saved.includes(s.id);
@@ -204,7 +204,7 @@ function bookmark(s: Signal) {
 function card(s: Signal) {
   const open = 'open:' + s.id;
   return `<article class="card ${history.includes(s.id) ? 'seen' : ''}">
-    <button class="cover" data-action="${open}" aria-label="Open ${esc(s.title)}"><img src="/art/${s.art}.webp" alt=""></button>
+    ${s.cover ? `<button class="cover" data-action="${open}" aria-label="Open ${esc(s.title)}"><img src="${s.cover}" alt="${esc(s.image?.alt ?? '')}"></button>` : ''}
     <div class="details">
       ${byline(s)}
       <button class="copy" data-action="${open}"><strong>${esc(s.title)}</strong><span>${esc(s.summary)}</span></button>
@@ -240,7 +240,7 @@ function render() {
   const filtered = topic !== 'Any' || oldest;
   $('#content').innerHTML = `${isHome ? renderHero() : ''}
     <div class="section-title">
-      <h2>${title}</h2>
+      <h2>${esc(title)}</h2>
       <div class="controls">
         ${page === 'history' && !query ? '' : `<div class="switch">${action('all', 'All', !unread ? 'selected' : '')}${action('unread', 'Unread', unread ? 'selected' : '')}</div>`}
         ${tool('filters', 'Filter and sort', 'sliders', 18, filtered ? 'set' : '')}
@@ -274,15 +274,74 @@ function modal(title: string, body: string, symbol: Icon) {
 function stationManager() {
   modal(
     'Tune in',
-    `<p>Follow a station from the signed demo catalog.</p>` +
+    `<form id="add-station">
+      <label for="station-url">Sideband feed URL</label>
+      <input id="station-url" type="url" placeholder="https://example.com/sideband/feed.json" required maxlength="2048" autocomplete="off" />
+      <button class="primary wide" type="submit">${icon('shield', 17)}Verify feed</button>
+      <div id="feed-status" role="status"></div>
+    </form>
+    <h3>Stations</h3>` +
       stations
         .map(
           (name, i) =>
-            `<div class="selection">${stationIcon(i)}${name}${action('follow:' + i, following.includes(i) ? icon('check', 16) + 'Following' : '+ Follow', following.includes(i) ? 'secondary' : 'primary')}</div>`,
+            `<div class="selection">${stationIcon(i)}<span class="station-name">${esc(name)}</span>${action('follow:' + i, following.includes(i) ? icon('check', 16) + 'Following' : '+ Follow', following.includes(i) ? 'secondary' : 'primary')}</div>`,
         )
         .join(''),
     'home',
   );
+  const form = $<HTMLFormElement>('#add-station');
+  const field = $<HTMLInputElement>('#station-url');
+  const verify = $<HTMLButtonElement>('#add-station button');
+  const feedback = $('#feed-status');
+  field.oninput = () => {
+    feedback.textContent = '';
+    try {
+      field.value = feedUrl(field.value);
+    } catch {
+      /* Still typing. */
+    }
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    verify.disabled = field.disabled = true;
+    feedback.textContent = 'Checking the signed feed…';
+    try {
+      const result = await preview(field.value);
+      if (!dialog.open || !form.isConnected) return;
+      const { source, count } = result;
+      modal(
+        'Confirm station',
+        `<p><b>${esc(source.name)}</b> · ${count} verified post${count === 1 ? '' : 's'}</p>
+        <code>${esc(source.url)}</code>
+        <h3>Publisher public key</h3><code>${source.pin}</code>
+        <p>Compare this key with the publisher’s before subscribing. The reader will reject a different key.</p>
+        <button class="primary wide" id="subscribe">${icon('plus', 17)}Subscribe</button>
+        ${action('stations', 'Back', 'secondary wide')}`,
+        'shield',
+      );
+      $('#subscribe').onclick = () => {
+        try {
+          const i = result.subscribe();
+          if (!following.includes(i)) following = [...following, i];
+          write('following', following);
+          items = signals();
+          remix();
+          navigate(`station:${i}`);
+        } catch {
+          toast('Could not save this feed. Check browser storage and try again.');
+        }
+      };
+    } catch (error) {
+      feedback.textContent =
+        error instanceof TypeError
+          ? 'Cannot reach the feed. Check the URL and CORS settings.'
+          : error instanceof Error && error.message.length < 120
+            ? error.message
+            : 'Feed verification failed.';
+    } finally {
+      verify.disabled = field.disabled = false;
+    }
+  };
 }
 function select(label: string, id: string, options: string[], value: string) {
   return `<label class="field">${label}<select id="${id}">${options.map((o) => `<option ${o === value ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
@@ -303,7 +362,7 @@ function proof(s: Signal) {
   const last = s.versions.at(-1)!;
   modal(
     'Verified signal',
-    `<p>Signed by the pinned demo key for <b>${stations[s.station]}</b>. The signature and hash chain were checked on this device.</p>
+    `<p>Signed by the pinned key for <b>${esc(stations[s.station]!)}</b>. The signature and hash chain were checked on this device.</p>
     <h3>Ed25519 public key</h3><code>${last.feed}</code><h3>SHA-256 · event #${last.seq}</h3><code>${hash(last)}</code>
     <h3>Version history</h3>${s.versions.map((v) => `<p class="version"><b>${v.payload.type === 'post' ? 'Published' : 'Edited'}</b> · ${new Date(v.time).toLocaleString()}<br>${'story' in v.payload ? esc(v.payload.story.title) : ''}</p>`).join('')}
     ${action(`resume:${s.id}`, 'Read signal ' + icon('next', 16), 'primary wide')}`,
@@ -320,9 +379,9 @@ function article(s: Signal, index = -1) {
   document.body.append($('#toast'));
   dialog.className = 'reader';
   dialog.innerHTML = `<div class="reader-top">${index < 0 ? byline(s) : `<b>${icon('tape')} Daily Mixtape · ${index + 1} / ${mix.length}</b>`}${bookmark(s)}${close}</div>
-    <img class="reader-art" src="/art/${s.art}.webp" alt="">
+    ${s.cover ? `<img class="reader-art" src="${s.cover}" alt="${esc(s.image?.alt ?? '')}">` : ''}
     <section>${index >= 0 ? byline(s) : ''}<h1 id="dialog-title">${esc(s.title)}</h1>
-      <p class="summary">${esc(s.summary)}</p>
+      ${s.summary !== s.body ? `<p class="summary">${esc(s.summary)}</p>` : ''}
       ${esc(s.body)
         .split('\n\n')
         .map((p) => `<p>${p}</p>`)
@@ -380,8 +439,8 @@ function pirate() {
         `<p>Offline copy. No freshness check or automatic subscriptions.</p>` +
           stories
             .map((s) => {
-              const i = pins.indexOf(s.pin);
-              return `<details><summary>${esc(s.title)}</summary><b>${i < 0 ? 'Unknown publisher' : stations[i] + ' · pinned'}</b><code>${s.pin}</code><p>${esc(s.body)}</p></details>`;
+              const i = pinnedStation(s.pin);
+              return `<details><summary>${esc(s.title)}</summary><b>${i < 0 ? 'Unknown publisher' : esc(stations[i]!) + ' · pinned'}</b><code>${s.pin}</code><p>${esc(s.body)}</p></details>`;
             })
             .join(''),
         'shield',
@@ -413,7 +472,7 @@ async function update(initial = false) {
         render();
       }
     }
-    const n = await refresh();
+    const n = await refresh(following);
     status = 'Synced';
     if (!initial) toast(n ? `${n} new events verified` : 'All stations up to date');
   } catch (e) {
@@ -424,7 +483,7 @@ async function update(initial = false) {
     syncing = false;
     syncStatus();
     items = signals();
-    if (!mix.length) remix();
+    if (!mix.length || !dialog.open) remix();
     render();
   }
 }
