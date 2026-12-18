@@ -1,7 +1,9 @@
 import { replay, sync, type FeedEvent, type Story } from '../index';
 import { stations as demos } from '../stations';
 import { coverFor } from './rewind';
-import { discoverFeed } from './discovery';
+import { discoverFeed, readXml, type XmlSource, type XmlFeed } from './discovery';
+import { articleLink, entryStory } from '../syndication';
+import { cachedEntries, mergeEntries, type CachedEntry } from './unsigned';
 import { integrityReason, json, loadFeed, type Snapshot, type Source } from './feed';
 
 export type Signal = Story & {
@@ -10,15 +12,17 @@ export type Signal = Story & {
   id: string;
   time: number;
   versions: FeedEvent[];
+  unsigned?: { format: XmlSource['format']; link?: string; author: string; revision: number };
 };
+const unsigned = new Map<number, CachedEntry[]>();
 const cache = new Map<number, Snapshot>();
 const pins: string[] = JSON.parse(localStorage.getItem('pins') ?? '[]');
 
 // Keep stable numeric IDs for follows, history and bookmarks, even after an unfollow.
-const sources: Source[] = JSON.parse(localStorage.getItem('subscriptions') ?? '[]');
+const sources: (Source | XmlSource)[] = JSON.parse(localStorage.getItem('subscriptions') ?? '[]');
 export const stations = [...demos, ...sources.map((s) => s.name)];
 export function pinnedStation(pin: string) {
-  const index = sources.findIndex((s) => s.pin === pin);
+  const index = sources.findIndex((s) => 'pin' in s && s.pin === pin);
   return index < 0 ? pins.indexOf(pin) : demos.length + index;
 }
 
@@ -27,9 +31,39 @@ function commit(i: number, snapshot: Snapshot) {
   cache.set(i, snapshot);
 }
 
+function register(source: Source | XmlSource) {
+  localStorage.setItem('subscriptions', JSON.stringify([...sources, source]));
+  sources.push(source);
+  return stations.push(source.name) - 1;
+}
+
+function commitXml(station: number, feed: XmlFeed) {
+  const { entries, changes } = mergeEntries(feed.entries, unsigned.get(station));
+  localStorage.setItem(`xml:${feed.url}`, JSON.stringify(entries));
+  unsigned.set(station, entries);
+  return changes;
+}
+
 export async function preview(raw: string) {
   const manifest = await discoverFeed(raw);
-  const known = sources.find((s) => s.url === manifest.url);
+  const offset = sources.findIndex((s) => s.url === manifest.url);
+  const known = sources[offset];
+  if ('format' in manifest) {
+    if (known && (!('format' in known) || known.format !== manifest.format))
+      throw new Error('Station format changed.');
+    const { entries, ...source } = manifest;
+    const i = offset < 0 ? stations.length : demos.length + offset;
+    const saved = unsigned.get(i);
+    return {
+      source,
+      count: entries.length,
+      subscribe() {
+        if (unsigned.get(i) === saved) commitXml(i, manifest);
+        return known ? i : register(source);
+      },
+    };
+  }
+  if (known && 'format' in known) throw new Error('Station format changed.');
   const saved = known ? cache.get(pinnedStation(known.pin)) : undefined;
   const { source, snapshot } = await loadFeed(manifest, known, saved);
   const count = replay(snapshot.log).posts.size;
@@ -45,10 +79,7 @@ export async function preview(raw: string) {
       }
       const i = stations.length;
       commit(i, snapshot);
-      localStorage.setItem('subscriptions', JSON.stringify([...sources, source]));
-      sources.push(source);
-      stations.push(source.name);
-      return i;
+      return register(source);
     },
   };
 }
@@ -67,13 +98,37 @@ export function signals() {
       });
     }
   }
+  for (const [station, entries] of unsigned) {
+    const source = sources[station - demos.length];
+    if (!source || !('format' in source)) continue;
+    for (const entry of entries)
+      all.push({
+        ...entryStory(entry),
+        station,
+        versions: [],
+        id: `${station}-${entry.id}`,
+        time: entry.time,
+        unsigned: {
+          format: source.format,
+          link: articleLink(entry.link),
+          author: entry.author,
+          revision: entry.revision,
+        },
+      });
+  }
   return all.sort((a, b) => b.time - a.time);
 }
 
 // Verify disk data too. An expired checkpoint can be read offline, never used as a fresh head.
 export async function restore() {
   for (const [station] of stations.entries()) {
-    const pin = station < demos.length ? pins[station] : sources[station - demos.length]?.pin;
+    const source = sources[station - demos.length];
+    if (source && 'format' in source) {
+      const saved = localStorage.getItem(`xml:${source.url}`);
+      if (saved) unsigned.set(station, cachedEntries.parse(JSON.parse(saved)));
+      continue;
+    }
+    const pin = station < demos.length ? pins[station] : source?.pin;
     if (!pin) continue;
     const saved = localStorage.getItem(pin);
     if (!saved) continue;
@@ -90,6 +145,16 @@ export async function refresh(following: number[]) {
   for (const [offset, source] of sources.entries()) {
     const station = demos.length + offset;
     if (!following.includes(station)) continue;
+    if ('format' in source) {
+      const saved = unsigned.get(station);
+      jobs.push(
+        readXml(source.url).then((feed) => {
+          if (feed.format !== source.format) throw new Error('Station format changed.');
+          return unsigned.get(station) === saved ? commitXml(station, feed) : 0;
+        }),
+      );
+      continue;
+    }
     const current = cache.get(station);
     jobs.push(
       loadFeed(source.url, source, current)

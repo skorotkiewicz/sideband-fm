@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { clip, entryStory, fingerprint, MAX_XML, parseSyndication } from './syndication.js';
+import { readText } from './read-text.js';
 import {
   MAX_COVER_BYTES,
   createIdentity,
@@ -88,7 +91,54 @@ async function markdown(source: string, file: string): Promise<Story> {
   return { title, summary, body, minutes, topic: 'Tech', art: 0, clue: false, ...(image ? { image } : {}) };
 }
 
-/** Publish local Markdown as a static feed. Run from the initialized blog project. */
+// A remote source is an explicit build setting, never an address taken from
+// the XML. Never fetch linked articles, media, or redirect destinations.
+async function inputs(source: string, url?: string) {
+  const remote = URL.parse(source);
+  let xml: string;
+  if (remote) {
+    const local = remote.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(remote.hostname);
+    if (remote.username || remote.password || (!local && remote.protocol !== 'https:'))
+      throw new Error('Use an HTTPS feed URL without credentials or a local XML file.');
+    const response = await fetch(remote, {
+      redirect: 'error',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(10000),
+    });
+    xml = await readText(response, MAX_XML);
+  } else {
+    const stat = await lstat(source);
+    if (stat.isDirectory()) {
+      const files = (await readdir(source, { withFileTypes: true }))
+        .filter((e) => e.isFile() && e.name.endsWith('.md'))
+        .map((e) => e.name)
+        .sort();
+      return { posts: files.map((file) => ({ file, read: () => markdown(source, file) })) };
+    }
+    if (!stat.isFile() || stat.size > MAX_XML) throw new Error('Use a regular XML file up to 2 MB.');
+    xml = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(source));
+  }
+  const feed = parseSyndication(xml, remote?.href ?? url);
+  const prefix = 'xml:' + fingerprint(remote?.href ?? normalize(source)) + ':';
+  const posts = feed.entries
+    .slice()
+    .sort((a, b) => a.time - b.time)
+    .map((entry) => {
+      const credit = [
+        `Imported from ${feed.name} (unsigned ${feed.format})`,
+        entry.author,
+        entry.time ? new Date(entry.time).toISOString() : '',
+        entry.link ?? remote?.origin,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const body = `${clip(entry.body, 12000 - credit.length - 2)}\n\n${credit}`;
+      return { file: prefix + entry.id, read: () => entryStory(entry, body) };
+    });
+  return { name: feed.name, posts };
+}
+
+/** Publish Markdown or sign attributed copies of RSS and Atom entries. */
 export async function sideband({ source, output, name, url }: SidebandOptions) {
   const secret = await readFile('.sideband/secret', 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT')
@@ -103,30 +153,21 @@ export async function sideband({ source, output, name, url }: SidebandOptions) {
   try {
     const { log, files } = await history(key.pin);
     const { posts } = replay(log);
-    const entries = await readdir(source, { withFileTypes: true });
-    const names = entries
-      .filter((e) => e.isFile() && e.name.endsWith('.md'))
-      .map((e) => e.name)
-      .sort();
-    for (const file of names) {
-      const story = await markdown(source, file);
+    const input = await inputs(source, url);
+    if ('name' in input) name ??= input.name;
+    for (const { file, read } of input.posts) {
+      const story = await read();
       const target = files.get(file);
       if (target === undefined) {
         log.push(publish(key, log.at(-1), { type: 'post', story }));
         files.set(file, log.length);
       } else {
         const previous = posts.get(target)?.story;
-        if (
-          previous?.body === story.body &&
-          previous.image?.data === story.image?.data &&
-          previous.image?.alt === story.image?.alt &&
-          previous.image?.type === story.image?.type
-        )
-          continue;
+        if (isDeepStrictEqual(previous, story)) continue;
         log.push(publish(key, log.at(-1), { type: 'amend', target, story }));
       }
     }
-    if (!log.length) throw new Error('No Markdown posts found');
+    if (!log.length) throw new Error('No posts found');
     if (Buffer.byteLength(JSON.stringify(log)) > 2_000_000) {
       throw new Error(
         'Feed exceeds the current reader limit of 2 MB. Reduce the cover size before publishing.',

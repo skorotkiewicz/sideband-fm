@@ -1,25 +1,8 @@
+import { readText } from '../read-text';
 import { sync, type FeedEvent, type Head } from '../index';
 
 export type Snapshot = { head: Head; log: FeedEvent[] };
 export type Source = { url: string; name: string; pin: string };
-
-export async function readText(response: Response, limit: number) {
-  if (!response.ok || !response.body) throw new Error('Station unavailable');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  let length = 0,
-    text = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
-    length += value.byteLength;
-    if (length > limit) {
-      await reader.cancel();
-      throw new Error('Response too large');
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-}
 
 export async function json(response: Response) {
   return JSON.parse(await readText(response, 2_000_000));
@@ -66,7 +49,7 @@ export function integrityReason(error: unknown) {
 export function request(url: URL) {
   const local =
     ['http://127.0.0.1:3001', 'http://localhost:3001'].includes(url.origin) &&
-    /^\/(public\/)?sideband\/(feed|head|events)\.json$/.test(url.pathname) &&
+    /^\/(public\/)?(sideband\/(feed|head|events)\.json|(rss|atom|feed)\.xml)$/.test(url.pathname) &&
     !url.search;
   return fetch(local ? `/local-blog${url.pathname}` : url.href, {
     credentials: 'omit',

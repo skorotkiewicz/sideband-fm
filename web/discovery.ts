@@ -1,4 +1,10 @@
-import { isManifest, readManifest, readText, request, stationUrl, type Source } from './feed';
+import { Parser } from 'htmlparser2';
+import { readText } from '../read-text';
+import { MAX_XML, parseSyndication, type Syndication } from '../syndication';
+import { isManifest, readManifest, request, stationUrl, type Source } from './feed';
+
+export type XmlSource = Omit<Syndication, 'entries'> & { url: string };
+export type XmlFeed = Syndication & { url: string };
 
 export function blogUrl(raw: string) {
   const value = raw.trim();
@@ -11,7 +17,7 @@ export function blogUrl(raw: string) {
   return url;
 }
 
-export function alternateUrl(page: URL, base: URL, href: string) {
+export function alternateUrl(page: URL, base: URL, href: string, xml = false) {
   const target = URL.parse(href, base);
   if (
     !target ||
@@ -22,40 +28,62 @@ export function alternateUrl(page: URL, base: URL, href: string) {
   )
     return;
   const url = stationUrl(target.href);
-  if (isManifest(url)) return url.href;
+  if (xml ? !isManifest(url) : isManifest(url)) return url.href;
 }
 
-async function advertisedFeed(page: URL) {
-  const html = await readText(await request(page), 512_000);
-  // Detached template contents are inert: no scripts, image loads or navigation.
-  const template = document.createElement('template');
-  template.innerHTML = html;
-  const baseHref = template.content.querySelector('base[href]')?.getAttribute('href');
-  const base = URL.parse(baseHref ?? '', page) ?? page;
-  for (const link of template.content.querySelectorAll('link[rel~="alternate" i][type][href]')) {
-    const type = link.getAttribute('type')!.split(';')[0]!.trim().toLowerCase();
-    if (type !== 'application/vnd.sideband+json') continue;
-    const url = alternateUrl(page, base, link.getAttribute('href')!);
-    if (url) return url;
-  }
+// Inspect links without executing markup or fetching subresources. Limit discovery
+// to the first advertised URL per format, and prefer Sideband regardless of order.
+function advertisedFeeds(page: URL, html: string) {
+  let base = page;
+  const links = new Map<string, string>();
+  const parser = new Parser({
+    onopentag(name, attrs) {
+      if (!attrs.href) return;
+      if (name === 'base') base = URL.parse(attrs.href, page) ?? page;
+      if (name !== 'link' || !attrs.rel?.toLowerCase().split(/\s+/).includes('alternate')) return;
+      const type = attrs.type?.split(';')[0]?.trim().toLowerCase();
+      if (
+        type !== 'application/vnd.sideband+json' &&
+        type !== 'application/rss+xml' &&
+        type !== 'application/atom+xml'
+      )
+        return;
+      const xml = type !== 'application/vnd.sideband+json';
+      const url = alternateUrl(page, base, attrs.href, xml);
+      if (url && !links.has(type)) links.set(type, url);
+    },
+  });
+  parser.end(html);
+  const signed = links.get('application/vnd.sideband+json');
+  links.delete('application/vnd.sideband+json');
+  return { signed, xml: [...links.values()] };
 }
 
-export async function discoverFeed(raw: string): Promise<Source> {
+export async function readXml(raw: string): Promise<XmlFeed> {
+  const page = stationUrl(raw);
+  const xml = await readText(await request(page), MAX_XML);
+  return { ...parseSyndication(xml, page.href), url: page.href };
+}
+
+export async function discoverFeed(raw: string): Promise<Source | XmlFeed> {
   const page = blogUrl(raw);
   if (isManifest(page)) return readManifest(page.href);
+  if (/\.(xml|rss|atom)$/i.test(page.pathname)) return readXml(page.href);
 
-  // A blog may only enable CORS on its feed. Try the fixed paths even if the
-  // browser cannot read the HTML. Never follow a link to another origin.
-  const advertised = await advertisedFeed(page).catch(() => undefined);
+  // Many feeds have no extension. A CORS-blocked homepage does not imply
+  // that the feed files are inaccessible.
+  const text = await request(page)
+    .then((r) => readText(r, MAX_XML))
+    .catch(() => '');
+  if (/<(?:rss|(?:atom:)?feed)(?:\s|>)/i.test(text.slice(0, 2048)) && !/<html\b/i.test(text.slice(0, 2048)))
+    return { ...parseSyndication(text, page.href), url: page.href };
+  const links = advertisedFeeds(page, text.slice(0, 512_000));
+  const local = ['localhost', '127.0.0.1'].includes(page.hostname);
+  const paths = ['/sideband/feed.json', '/.well-known/sideband.json'];
+  if (local) paths.push('/public/sideband/feed.json');
   const candidates = new Set<string>();
-  if (advertised) candidates.add(advertised);
-  candidates.add(new URL('/sideband/feed.json', page).href);
-  candidates.add(new URL('/.well-known/sideband.json', page).href);
-  if (['localhost', '127.0.0.1'].includes(page.hostname))
-    candidates.add(new URL('/public/sideband/feed.json', page).href);
-
-  // Stop at the first valid manifest. A key, signature or history failure in
-  // loadFeed must surface to the reader, never trigger another candidate.
+  if (links.signed) candidates.add(links.signed);
+  for (const path of paths) candidates.add(new URL(path, page).href);
   for (const url of candidates) {
     try {
       return await readManifest(url);
@@ -63,5 +91,20 @@ export async function discoverFeed(raw: string): Promise<Source> {
       // Missing path, inaccessible response, or not a Sideband manifest.
     }
   }
-  throw new Error('No Sideband feed found. Paste a direct feed.json URL or check the site’s CORS settings.');
+  if (links.signed) throw new Error('The advertised Sideband feed could not be loaded.');
+  const xml = new Set(links.xml);
+  for (const file of ['rss.xml', 'atom.xml', 'feed.xml']) {
+    xml.add(new URL('/' + file, page).href);
+    if (local) xml.add(new URL('/public/' + file, page).href);
+  }
+  for (const url of xml) {
+    try {
+      return await readXml(url);
+    } catch {
+      // A feed is optional at each conventional path.
+    }
+  }
+  throw new Error(
+    'No Sideband feed found and no readable RSS or Atom feed. Check the URL and CORS settings.',
+  );
 }

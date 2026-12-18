@@ -125,7 +125,9 @@ const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.st
 let following = read('following', [0, 1, 2, 3, 4]);
 let history = read<string[]>('history', []);
 let readRevisions = read<Record<string, number>>('readRevisions', {});
-const updated = (s: Signal) => hasUpdate(s.versions, readRevisions[s.id]);
+const revision = (s: Signal) => s.unsigned?.revision ?? s.versions.at(-1)!.seq;
+const updated = (s: Signal) =>
+  s.unsigned ? revision(s) > (readRevisions[s.id] ?? Infinity) : hasUpdate(s.versions, readRevisions[s.id]);
 const needsReading = (s: Signal) => !history.includes(s.id) || updated(s);
 let saved = read<string[]>('saved', []);
 let items: Signal[] = [],
@@ -203,7 +205,10 @@ function renderHero() {
   </section>`;
 }
 function byline(s: Signal) {
-  return `<div class="byline">${action(`station:${s.station}`, `${stationIcon(s.station)}<span class="station-name">${esc(stations[s.station]!)}</span>`)}${tool('proof:' + s.id, 'Inspect verified signature', 'badge', 17)}<span>·</span><time>${age(s.time)}</time></div>`;
+  const badge = s.unsigned
+    ? `<small class="unsigned">${esc(s.unsigned.format)} · Unsigned</small>`
+    : tool('proof:' + s.id, 'Inspect verified signature', 'badge', 17);
+  return `<div class="byline">${action(`station:${s.station}`, `${stationIcon(s.station)}<span class="station-name">${esc(stations[s.station]!)}</span>`)}${badge}<span>·</span><time>${age(s.time)}</time></div>`;
 }
 function bookmark(s: Signal) {
   const on = saved.includes(s.id);
@@ -224,7 +229,9 @@ function card(s: Signal) {
           `${icon('rewind', 14)}${updated(s) ? 'Updated · See changes' : `Rewind · ${s.versions.length} versions`}`,
           `rewind-link ${updated(s) ? 'updated' : ''}`,
         )
-      : '';
+      : updated(s)
+        ? '<b>Updated</b>'
+        : '';
   return `<article class="card ${!needsReading(s) ? 'seen' : ''}">
     ${s.cover ? `<button class="cover" data-action="${open}" aria-label="Open ${esc(s.title)}"><img src="${s.cover}" alt="${esc(s.image?.alt ?? '')}"></button>` : ''}
     <div class="details">
@@ -278,7 +285,7 @@ function render() {
     ${filtered ? action('clearfilters', `${topic === 'Any' ? 'All topics' : topic} · ${oldest ? 'Oldest first' : 'Newest first'} ${icon('x', 15)}`, 'chip') : ''}
     ${
       rows.map(card).join('') ||
-      `<div class="empty">${icon('bars', 36)}<h2>${syncing ? 'Verifying signals…' : query || filtered ? 'No matching signals' : unread ? 'You’re caught up' : page === 'saved' ? 'No saved signals yet' : page === 'history' ? 'Nothing read yet' : 'No signals yet'}</h2>
+      `<div class="empty">${icon('bars', 36)}<h2>${syncing ? 'Checking signals…' : query || filtered ? 'No matching signals' : unread ? 'You’re caught up' : page === 'saved' ? 'No saved signals yet' : page === 'history' ? 'Nothing read yet' : 'No signals yet'}</h2>
     ${!syncing ? action('home', 'Back to all signals', 'secondary') : ''}</div>`
     }`;
 }
@@ -304,9 +311,9 @@ function stationManager() {
   modal(
     'Tune in',
     `<form id="add-station">
-      <label for="station-url">Blog or Sideband feed URL</label>
-      <input id="station-url" type="text" inputmode="url" spellcheck="false" autocapitalize="none" placeholder="example.com or a feed.json URL" required maxlength="2048" autocomplete="off" />
-      <button class="primary wide" type="submit">${icon('shield', 17)}Verify feed</button>
+      <label for="station-url">Blog, Sideband, RSS or Atom URL</label>
+      <input id="station-url" type="text" inputmode="url" spellcheck="false" autocapitalize="none" placeholder="example.com or a feed URL" required maxlength="2048" autocomplete="off" />
+      <button class="primary wide" type="submit">${icon('search', 17)}Check feed</button>
       <div id="feed-status" role="status"></div>
     </form>
     <h3>Stations</h3>` +
@@ -333,20 +340,23 @@ function stationManager() {
   form.onsubmit = async (e) => {
     e.preventDefault();
     verify.disabled = field.disabled = true;
-    feedback.textContent = 'Finding and verifying the feed…';
+    feedback.textContent = 'Checking the feed…';
     try {
       const result = await preview(field.value);
       if (!dialog.open || !form.isConnected) return;
       const { source, count } = result;
+      const legacy = 'format' in source;
+      const trust = legacy
+        ? `<h3>${esc(source.format)} · Unsigned feed</h3><p>This feed has no Sideband signature. The reader cannot verify its publisher or history.</p>`
+        : `<h3>Publisher public key</h3><code>${source.pin}</code>
+        <p>Compare this key with the publisher’s before subscribing. The reader will reject a different key.</p>`;
       modal(
         'Confirm station',
-        `<p><b>${esc(source.name)}</b> · ${count} verified post${count === 1 ? '' : 's'}</p>
-        <code>${esc(source.url)}</code>
-        <h3>Publisher public key</h3><code>${source.pin}</code>
-        <p>Compare this key with the publisher’s before subscribing. The reader will reject a different key.</p>
+        `<p><b>${esc(source.name)}</b> · ${count} ${legacy ? '' : 'verified '}post${count === 1 ? '' : 's'}</p>
+        <code>${esc(source.url)}</code>${trust}
         <button class="primary wide" id="subscribe">${icon('plus', 17)}Subscribe</button>
         ${action('stations', 'Back', 'secondary wide')}`,
-        'shield',
+        legacy ? 'home' : 'shield',
       );
       $('#subscribe').onclick = () => {
         try {
@@ -392,6 +402,7 @@ function showMix() {
   );
 }
 function proof(s: Signal, previous?: number) {
+  if (s.unsigned) return;
   const last = s.versions.at(-1)!;
   const resume = action(`resume:${s.id}`, 'Read latest ' + icon('next', 16), 'primary wide');
   if (s.versions.length > 1) {
@@ -415,8 +426,8 @@ function proof(s: Signal, previous?: number) {
   );
 }
 function article(s: Signal, index = -1) {
-  const previous = updated(s) ? readRevisions[s.id] : undefined;
-  readRevisions[s.id] = s.versions.at(-1)!.seq;
+  const previous = !s.unsigned && updated(s) ? readRevisions[s.id] : undefined;
+  readRevisions[s.id] = revision(s);
   write('readRevisions', readRevisions);
   reading = s.id;
   track = index;
@@ -429,15 +440,16 @@ function article(s: Signal, index = -1) {
   dialog.innerHTML = `<div class="reader-top">${index < 0 ? byline(s) : `<b>${icon('tape')} Daily Mixtape · ${index + 1} / ${mix.length}</b>`}${bookmark(s)}${close}</div>
     ${s.cover ? `<img class="reader-art" src="${s.cover}" alt="${esc(s.image?.alt ?? '')}">` : ''}
     <section>${index >= 0 ? byline(s) : ''}<h1 id="dialog-title">${esc(s.title)}</h1>
+      ${s.unsigned?.author ? `<p>By ${esc(s.unsigned.author)}</p>` : ''}
       ${previous ? action(`proof:${s.id}:${previous}`, icon('rewind', 16) + 'Updated since you last read · See changes', 'rewind-link updated') : ''}
-      ${s.summary !== s.body ? `<p class="summary">${esc(s.summary)}</p>` : ''}
+      ${!s.body.replace(/\s+/g, ' ').startsWith(s.summary) ? `<p class="summary">${esc(s.summary)}</p>` : ''}
       ${esc(s.body)
         .split('\n\n')
         .map((p) => `<p>${p}</p>`)
         .join('')}
       ${s.clue ? action('secret', `${icon('gem', 18)}Clue collected · ${clues().length} of 3 ${icon('chevron', 17)}`, 'chip') : ''}
       <div class="actions bottom">
-      ${action(`proof:${s.id}:${previous ?? ''}`, s.versions.length > 1 ? icon('rewind', 17) + 'Rewind' : icon('shield', 17) + 'Verified', 'secondary')}
+      ${s.unsigned ? (s.unsigned.link ? `<a class="secondary original" href="${esc(s.unsigned.link)}" target="_blank" rel="noopener noreferrer">Open original ${icon('next', 16)}</a>` : '') : action(`proof:${s.id}:${previous ?? ''}`, s.versions.length > 1 ? icon('rewind', 17) + 'Rewind' : icon('shield', 17) + 'Verified', 'secondary')}
       ${index < 0 ? action('close', 'Done ' + icon('check', 17), 'primary') : `${index ? tool('track:' + (index - 1), 'Previous signal', 'prev') : ''}${index + 1 < mix.length ? action('track:' + (index + 1), 'Next ' + icon('next', 17), 'primary') : action('finish', 'Finish mix', 'primary')}`}
       </div>
     </section>`;
@@ -468,12 +480,13 @@ function secret() {
     'gem',
   );
 }
+const exportable = () => saved.map(find).filter((s) => s && !s.unsigned);
 function pirate() {
-  const count = saved.filter(find).length;
+  const count = exportable().length;
   modal(
     'Pirate radio',
-    `<p>Pass saved signals to a friend as a signed JSON bundle. It includes revisions, never your reading history.</p>
-    ${count ? action('download', `${icon('down', 18)}Export ${count} saved signal${count === 1 ? '' : 's'}`, 'primary wide') : '<p>Bookmark a signal to enable export.</p>'}
+    `<p>Share saved Sideband signals with their signed revisions. Unsigned RSS and Atom articles and reading history are excluded.</p>
+    ${count ? action('download', `${icon('down', 18)}Export ${count} saved signal${count === 1 ? '' : 's'}`, 'primary wide') : '<p>Bookmark a signed signal to enable export.</p>'}
     <label class="secondary wide">${icon('upload', 18)}Verify a bundle<input type="file" accept=".json" id="file"></label>`,
     'bundles',
   );
@@ -517,7 +530,7 @@ async function update(initial = false) {
       await restore();
       items = signals();
       // Migrate old ID-only reading history from the cached copy, before network sync.
-      for (const s of items) if (history.includes(s.id)) readRevisions[s.id] ??= s.versions.at(-1)!.seq;
+      for (const s of items) if (history.includes(s.id)) readRevisions[s.id] ??= revision(s);
       write('readRevisions', readRevisions);
       if (items.length) {
         remix();
@@ -526,10 +539,10 @@ async function update(initial = false) {
     }
     const n = await refresh(following);
     status = 'Synced';
-    if (!initial) toast(n ? `${n} new events verified` : 'All stations up to date');
+    if (!initial) toast(n ? `${n} station update${n === 1 ? '' : 's'}` : 'All stations up to date');
   } catch (e) {
     status = e instanceof TypeError ? 'Offline' : 'Sync failed';
-    toast(status === 'Offline' ? 'Offline · showing cached signals' : 'Sync failed · kept verified signals');
+    toast(status === 'Offline' ? 'Offline · showing cached signals' : 'Sync failed · kept cached signals');
     console.error(e);
   } finally {
     syncing = false;
@@ -619,9 +632,7 @@ document.addEventListener('click', (e) => {
       break;
     case 'download': {
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(
-        new Blob([bundle(saved.map(find).filter(Boolean))], { type: 'application/json' }),
-      );
+      link.href = URL.createObjectURL(new Blob([bundle(exportable())], { type: 'application/json' }));
       link.download = 'sideband.json';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -656,7 +667,7 @@ document.addEventListener('click', (e) => {
     case 'profile':
       modal(
         'Reader settings',
-        `<p>Follows, saves and reading history stay in this browser. Station keys are pinned on first use.</p>
+        `<p>Follows, saves and reading history stay in this browser. Sideband keys are pinned on first use.</p>
       ${action('stations', icon('home') + 'Manage stations', 'secondary wide')}
       ${action('confirm', icon('reset') + 'Clear history', 'secondary wide')}`,
         'headphones',

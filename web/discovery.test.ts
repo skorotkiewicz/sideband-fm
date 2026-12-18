@@ -52,6 +52,7 @@ for (const [i, path] of paths.entries()) {
       const source = await discoverFeed(server.url.href);
       expect(source.url).toBe(new URL(path, server.url).href);
       expect(requests).toEqual(['/', ...paths.slice(0, i + 1)]);
+      if ('format' in source) throw new Error('Expected Sideband');
       await expect(loadFeed(source, { ...source, pin: 'b'.repeat(64) })).rejects.toThrow(
         'Station key changed',
       );
@@ -66,7 +67,7 @@ test('direct links bypass discovery, including when missing', async () => {
   const { server, requests } = site('/custom/feed.json');
   try {
     const source = await discoverFeed(new URL('/custom/feed%2Ejson', server.url).href);
-    expect(source.pin).toBe(manifest.pin);
+    expect(source).toMatchObject({ pin: manifest.pin });
     await expect(discoverFeed(new URL('/missing/feed.json', server.url).href)).rejects.toThrow('unavailable');
     expect(requests).toEqual(['/custom/feed.json', '/missing/feed.json']);
     await expect(discoverFeed(server.url.href)).rejects.toThrow('No Sideband feed found');

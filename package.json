@@ -1,6 +1,6 @@
 {
   "name": "sideband-fm",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "Sign and verify append-only blog feeds with Sideband",
   "license": "MIT",
   "repository": {
@@ -37,6 +37,8 @@
   "dependencies": {
     "@noble/curves": "^2.5.1",
     "@noble/hashes": "^2.5.1",
+    "htmlparser2": "10.1.0",
+    "saxes": "6.0.0",
     "zod": "^4.6.7"
   }
 }

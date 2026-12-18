@@ -28,7 +28,10 @@ const server = Bun.serve({
       });
     // Local preview for static servers without CORS. Never forward a user-supplied
     // host, arbitrary path, credentials or redirects to a server-side fetch.
-    const preview = /^\/local-blog\/((?:public\/)?sideband\/(?:feed|head|events)\.json)$/.exec(url.pathname);
+    const preview =
+      /^\/local-blog\/((?:public\/)?(?:sideband\/(?:feed|head|events)\.json|(?:rss|atom|feed)\.xml))$/.exec(
+        url.pathname,
+      );
     if (preview) {
       const client = server.requestIP(req)?.address;
       if (
@@ -46,7 +49,7 @@ const server = Bun.serve({
         if (!upstream.ok) throw new Error('Local feed unavailable');
         return new Response(upstream.body, {
           headers: {
-            'Content-Type': 'application/json',
+            'Content-Type': preview[1]!.endsWith('.xml') ? 'text/plain; charset=utf-8' : 'application/json',
             'Cache-Control': 'no-store',
             'X-Content-Type-Options': 'nosniff',
             'Cross-Origin-Resource-Policy': 'same-origin',

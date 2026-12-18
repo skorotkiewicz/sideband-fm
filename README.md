@@ -2,9 +2,9 @@
 
 A Bun + TypeScript feed library and a local reader for signed, append-only publications. The demo has seven fictional stations, twelve original stories and no external content requests until you look up a blog or feed.
 
-## Library: publish a Markdown blog
+## Library: publish a blog
 
-Use `sideband()` from `sideband-fm` to publish a blog. It reads Markdown, signs new posts and edits, and writes the feed files. You don’t need to call the low-level functions yourself.
+Use `sideband()` from `sideband-fm` to publish a blog. It reads Markdown, RSS 2.0 or Atom, signs new posts and edits, and writes the feed files. You don’t need to call the low-level functions yourself.
 
 ### One-time setup
 
@@ -47,9 +47,28 @@ Hi!
 
 Run the publisher again and sync the reader. The first standalone image is the cover in the list and the article. Its bytes and alt text are part of the signed story, so changing only the image creates an amendment. Use a simple filename without spaces, not a URL, symlink or parent path. Images are embedded in `events.json`; the current reader limits the entire log to 2 MB, including old revisions. Older readers with a strict text-only schema must be updated before they can verify stories with images.
 
-### Read your feed
+### Import an existing RSS or Atom feed
 
-Open **Stations → +**, enter a domain (`example.com`), a blog URL, or a direct `feed.json` URL and click **Verify feed**. Check the discovered URL and compare the public key with the one from `init` before clicking **Subscribe**. Subsequent syncs use the saved manifest URL and pinned key, not the blog page.
+To publish a signed copy of your own feed, initialize once as above, then pass a **local XML file** or a **direct HTTPS feed URL** instead of the Markdown directory:
+
+```ts
+import { sideband } from "sideband-fm";
+
+await sideband({
+  source: "./public/rss.xml", // or "https://example.com/atom.xml"
+  output: "./public/sideband",
+});
+```
+
+Run again to import edits. Keep the source path/URL stable: IDs are scoped to that source. The importer uses the RSS GUID or Atom ID, then the article link, title or text as a fallback. Unchanged entries are skipped; items that leave the feed are not retracted. Each imported story credits the feed and includes the author, date and link when available. **Your signature authenticates your copy, not the original publisher.** The event time is the import time.
+
+Only configure trusted source locations, never visitor-submitted URLs. Network imports omit credentials, refuse redirects, and require HTTPS except on localhost or 127.0.0.1. The output is Sideband JSON, not a replacement for your XML files.
+
+## Reader
+
+### Read a Sideband feed
+
+Open **Stations → +**, enter a domain (`example.com`), a blog URL, or a direct `feed.json` URL and click **Check feed**. Check the discovered URL and compare the public key with the one from `init` before clicking **Subscribe**. Subsequent syncs use the saved manifest URL and pinned key, not the blog page.
 
 For automatic discovery, serve the feed at `/sideband/feed.json` or advertise a different same-origin location in the blog’s HTML `<head>`:
 
@@ -61,6 +80,14 @@ The reader tries the advertised link first, then `/sideband/feed.json`, then `/.
 
 - **Hosted blogs:** use HTTPS and allow the reader origin via CORS on all three JSON files. For HTML discovery, also enable CORS on the blog page. Use the final URL, not a redirect.
 - **Local testing:** enter `127.0.0.1:3001` or `localhost:3001`. The loopback preview supports the three public JSON files under `/public/sideband/` or `/sideband/` without CORS. Serve only the `public/` directory to keep the signing key private.
+
+### Read RSS and Atom directly
+
+In **Stations → +**, enter a direct RSS or Atom URL, or a blog URL. Choose **Check feed → Subscribe**. No signing key or conversion is required. Blog discovery prefers Sideband, then checks same-origin RSS/Atom `<link rel="alternate">` tags and `/rss.xml`, `/atom.xml`, `/feed.xml`. A signed subscription never switches to XML on sync.
+
+- **Unsigned** articles support search, saves, mixtapes and read history. Edits return to Unread. Rewind, verification badges and bundle exports require Sideband signatures.
+- Hosted feeds must allow the reader origin via CORS. For a local server without CORS, the port 3001 preview also accepts `rss.xml`, `atom.xml` and `feed.xml` at `/` or `/public/`.
+- XML input: UTF-8, up to 2 MB and 500 distinct entries. The reader retains up to 500 articles per XML station, subject to browser storage. HTML becomes plain text. Titles, summaries and bodies are clipped to 200, 400 and 12,000 characters respectively, including any import credit. Embedded media is not fetched. Use **Open original** for the full article.
 
 ## Run the demo from source
 
@@ -77,7 +104,7 @@ Restart the server after changing the browser code; it bundles the app at startu
 ### Try it
 
 - **Daily Mixtape:** remix for 5, 10 or 15 minutes. Unread stories come first. The default mix contains all three clues.
-- **Rewind:** click **Rewind** on Pixel Dispatch or any edited post. Drag the timeline to see past versions, or select a revision and click **Compare** to check it against any earlier one. **Version history** lists the edits and **Verified signature** shows the key and hash for the selected event. Times are supplied by the publisher, not independently timestamped.
+- **Rewind:** click **Rewind** on Pixel Dispatch or any edited Sideband post. Drag the timeline to see past versions, or select a revision and click **Compare** to check it against any earlier one. **Version history** lists the edits and **Verified signature** shows the key and hash for the selected event. Times are supplied by the publisher, not independently timestamped.
 - **Updated since you last read:** reopening the latest article marks that version read. Previewing a comparison does not. Edited posts return to Unread, and the reader compares them with the last version you opened. Clearing reading history also clears these markers.
 - **Integrity alerts:** when a subscribed publisher changes keys, rolls back or sends conflicting history, the reader rejects that update and retains the last verified copy. A successful sync clears the alert.
 - **Pirate radio:** bookmark a story, export a JSON bundle and verify it locally. Try changing a word in the file; verification should fail. This works offline in an already-open tab. A valid signature proves authorship under a particular key, not freshness or the truth of a claim.
@@ -110,4 +137,4 @@ console.log(replay(verified).posts.get(1)?.story.title);
 
 - The local demo generates a single Ed25519 key per station in `.cache/demo-keys.json` (ignored by Git). These are plaintext development secrets. The reader trusts the same-origin catalog on first use and pins it thereafter. If you intentionally reset demo keys, clear browser site data, too.
 - `post`, `amend`, `retract` and `move` are supported by the library. `move` records a host hint; this demo never follows arbitrary URLs. The reader renders plain text and locally supplied cover art only.
-- No production root-key delegation or rotation, independent fork witnesses, RSS/Atom adapter, or offline cold start yet. An isolated reader cannot detect every split view. See `plan.md` for the larger design.
+- No production root-key delegation or rotation, independent fork witnesses, or offline cold start yet. An isolated reader cannot detect every split view. See `plan.md` for the larger design.
