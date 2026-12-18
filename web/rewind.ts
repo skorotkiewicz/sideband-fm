@@ -97,7 +97,13 @@ function snapshot(story: Story, station: number) {
 }
 
 export function proofDetails(event: FeedEvent) {
-  return `<h3>Ed25519 public key</h3><code>${event.feed}</code>
+  return `<h3>Publisher root · Ed25519</h3><code>${event.feed}</code>
+    ${
+      event.grant
+        ? `<h3>Signing key for this revision</h3><code>${event.grant.key}</code>
+    <p>Root-authorized from event #${event.grant.start} until ${new Date(event.grant.expires).toLocaleString()}.</p>`
+        : '<p>Signed directly by the root key.</p>'
+    }
     <h3>SHA-256 · event #${event.seq}</h3><code>${hash(event)}</code>`;
 }
 

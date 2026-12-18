@@ -1571,3 +1571,12 @@ summary {
   color: inherit;
   text-decoration: none;
 }
+
+.selection button.identity {
+  margin-left: auto;
+  padding: 0 6px;
+  color: #6048be;
+}
+.selection .identity + button {
+  margin-left: 0;
+}

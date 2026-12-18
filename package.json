@@ -1,6 +1,6 @@
 {
   "name": "sideband-fm",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Sign and verify append-only blog feeds with Sideband",
   "license": "MIT",
   "repository": {

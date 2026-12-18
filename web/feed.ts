@@ -37,6 +37,14 @@ export function feedUrl(raw: string) {
 // Do not label an ordinary network failure or expired checkpoint as a rewrite.
 export function integrityReason(error: unknown) {
   if (!(error instanceof Error)) return;
+  if (
+    [
+      'Invalid signing grant',
+      'Unauthorized signing key change',
+      'Signing key outside its validity period',
+    ].includes(error.message)
+  )
+    return 'The publishing key was not authorized for this history.';
   if (error.message.startsWith('Station key changed')) return 'The publisher key changed.';
   if (error.message === 'Rollback') return 'The station sent an older history.';
   if (error.message === 'Conflicting head' || error.message === 'Gap or conflicting history')
@@ -98,5 +106,6 @@ export async function loadFeed(
     }
     return events.slice(i, i + n);
   });
-  return { source, snapshot: { head, log } };
+  const name = head.profile?.name ?? (head.grant ? new URL(url).host : source.name);
+  return { source: { ...source, name }, snapshot: { head, log } };
 }

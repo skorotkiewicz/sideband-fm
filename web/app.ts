@@ -50,6 +50,7 @@ import {
   refresh,
   restore,
   signals,
+  stationIdentity,
   stations,
   type Signal,
 } from './store';
@@ -307,6 +308,32 @@ function modal(title: string, body: string, symbol: Icon) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
+function publisherIdentity(station: number) {
+  const snapshot = stationIdentity(station);
+  if (!snapshot) return;
+  const { head, log } = snapshot;
+  const periods = log.filter((e) => e.seq === 1 || e.payload.type === 'rotate').reverse();
+  modal(
+    'Publisher identity',
+    `<p><b>${esc(stations[station]!)}</b>${head.profile ? ' · Signed profile' : ' · Station label'}</p>
+     ${head.profile?.url ? `<code>${esc(head.profile.url)}</code>` : ''}
+     <h3>Pinned root · Ed25519</h3><code>${head.feed}</code>
+     <p>The root stays the same when the publishing key changes.</p>
+     <h3>Signing history</h3>
+     ${periods
+       .map(
+         (
+           e,
+           i,
+         ) => `<details ${i === 0 ? 'open' : ''}><summary>Event #${e.seq} · ${i ? 'Replaced' : head.grant && head.grant.expires <= Date.now() ? 'Expired' : 'Current'}${e.grant ? '' : ' · Direct root'}</summary>
+      <code>${e.grant?.key ?? e.feed}</code>${e.grant ? `<p>Authorized ${new Date(e.grant.issued).toLocaleString()} – ${new Date(e.grant.expires).toLocaleString()}</p>` : ''}</details>`,
+       )
+       .join('')}
+     ${action('stations', 'Back to stations', 'secondary wide')}`,
+    'print',
+  );
+}
+
 function stationManager() {
   modal(
     'Tune in',
@@ -320,7 +347,7 @@ function stationManager() {
       stations
         .map(
           (name, i) =>
-            `<div class="selection">${stationIcon(i)}<span class="station-name">${esc(name)}</span>${action('follow:' + i, following.includes(i) ? icon('check', 16) + 'Following' : '+ Follow', following.includes(i) ? 'secondary' : 'primary')}</div>`,
+            `<div class="selection">${stationIcon(i)}<span class="station-name">${esc(name)}</span>${stationIdentity(i) ? tool('identity:' + i, 'Publisher identity', 'print', 18, 'identity') : ''}${action('follow:' + i, following.includes(i) ? icon('check', 16) + 'Following' : '+ Follow', following.includes(i) ? 'secondary' : 'primary')}</div>`,
         )
         .join(''),
     'home',
@@ -346,10 +373,13 @@ function stationManager() {
       if (!dialog.open || !form.isConnected) return;
       const { source, count } = result;
       const legacy = 'format' in source;
+      const head = 'head' in result ? result.head : undefined;
       const trust = legacy
         ? `<h3>${esc(source.format)} · Unsigned feed</h3><p>This feed has no Sideband signature. The reader cannot verify its publisher or history.</p>`
-        : `<h3>Publisher public key</h3><code>${source.pin}</code>
-        <p>Compare this key with the publisher’s before subscribing. The reader will reject a different key.</p>`;
+        : `<h3>Publisher root · ${pinnedStation(source.pin) < 0 ? 'Unconfirmed' : 'Pinned'}</h3><code>${source.pin}</code>
+        <p>Compare this root with the publisher’s before subscribing. Only root-authorized keys can sign updates.</p>
+        ${head?.profile?.url ? `<h3>Signed website claim</h3><code>${esc(head.profile.url)}</code>` : ''}
+        ${head?.grant ? `<h3>Current publishing key</h3><code>${head.grant.key}</code><p>Authorized until ${new Date(head.grant.expires).toLocaleDateString()}.</p>` : ''}`;
       modal(
         'Confirm station',
         `<p><b>${esc(source.name)}</b> · ${count} ${legacy ? '' : 'verified '}post${count === 1 ? '' : 's'}</p>
@@ -418,7 +448,7 @@ function proof(s: Signal, previous?: number) {
   }
   modal(
     'Verified signal',
-    `<p>Signed by the pinned key for <b>${esc(stations[s.station]!)}</b>. The signature and hash chain were checked on this device.</p>
+    `<p>Verified under the pinned root for <b>${esc(stations[s.station]!)}</b>. The signature and hash chain were checked on this device.</p>
     ${proofDetails(last)}
     <h3>Version history</h3><p class="version"><b>Published</b> · ${new Date(last.time).toLocaleString()}<br>${esc(s.title)}</p>
     ${resume}`,
@@ -495,10 +525,10 @@ function pirate() {
     if (!file) return;
     try {
       if (file.size > 2_000_000) throw Error();
-      const stories = openBundle(await file.text());
+      const stories = openBundle(await file.text(), (pin) => stationIdentity(pinnedStation(pin))?.log);
       modal(
         'Signatures valid',
-        `<p>Offline copy. No freshness check or automatic subscriptions.</p>` +
+        `<p>Standalone signature checks only. Conflicts with local history are rejected, but freshness is unknown.</p>` +
           stories
             .map((s) => {
               const i = pinnedStation(s.pin);
@@ -510,7 +540,7 @@ function pirate() {
     } catch {
       modal(
         'Bundle rejected',
-        '<p>Invalid format, signature or file size. Nothing was imported.</p>',
+        '<p>Invalid bundle or conflict with local history. Nothing was imported.</p>',
         'lock',
       );
     }
@@ -570,6 +600,9 @@ document.addEventListener('click', (e) => {
     case 'saved':
     case 'history':
       navigate(id);
+      break;
+    case 'identity':
+      publisherIdentity(Number(arg));
       break;
     case 'stations':
       stationManager();

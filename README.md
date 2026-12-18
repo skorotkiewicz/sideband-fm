@@ -15,7 +15,13 @@ bun add sideband-fm
 bunx sideband-fm init
 ```
 
-Keep `.sideband/` private and backed up. It holds a plaintext signing key and your publication history. Do not copy it into a public directory or commit it. Running `init` again refuses to overwrite an existing identity.
+`init` prints the **publisher root** (permanent public identity) and **publishing key** (replaceable signer). Share the public root via a trusted channel so readers can compare it. Running `init` twice will not overwrite a project.
+
+- **`.sideband/secret`** is the plaintext root secret. Back it up securely and move it offline after initialization. New projects do not need it for routine builds.
+- **`.sideband/signer.json`** contains the current private publishing key and a public authorization valid for 90 days. Protect this file like a password.
+- **`.sideband/history.json`** is the private build checkpoint, including the mapping from articles to original event numbers. Persist it across builds. Back it up with the current signer.
+
+Never commit or serve `.sideband/`. Deploy only the public output. An older project without `signer.json` still uses `.sideband/secret` for builds until its first rotation.
 
 ### Publish on each build
 
@@ -33,7 +39,23 @@ await sideband({
 ```
 
 - The publisher reads top-level `.md` files as plain text (up to 12,000 characters per story). A leading `# Heading` supplies the title. Filenames identify posts: edits become signed amendments, unchanged posts are skipped, and removing files does not retract posts.
-- Deploy `feed.json`, `head.json` and `events.json` from the output directory. Optional `name` and `url` are descriptive metadata in `feed.json`, not signed identity proofs. Rebuild and deploy at least weekly before the signed head expires.
+- Deploy `feed.json`, `head.json` and `events.json` from the output directory. Rebuild and deploy before the head expires (seven days or the signing key expiry, whichever is earlier). With a delegated signer and a `name`, the signed head also authenticates the name and optional HTTP(S) `url`. These are publisher claims, not proof of domain ownership. Manifest metadata alone is not trusted.
+
+### Inspect and rotate signing keys
+
+Use `bunx sideband-fm identity` in the project to check the root, publishing key and expiry. **Do not run `init` to rotate.** Once you have published at least one post:
+
+1. Upgrade the publisher and readers to 0.0.6 or newer. Back up the latest private state. A 0.0.5 feed keeps its original pin, events and article IDs. Older readers cannot verify the new format after rotation.
+2. Stop builds. On a trusted machine with the latest `.sideband/history.json`, run:
+
+   ```sh
+   bunx sideband-fm rotate --root /path/to/offline/secret
+   ```
+
+   `--root` takes a **file path**, never the secret itself. For the first rotation of an existing site with `.sideband/secret` still in place, `bunx sideband-fm rotate` uses that file. Move it offline afterward. For an isolated rotation, preinstall the CLI on the offline machine, transfer the latest trusted history there, then transfer just the new private `signer.json` securely back into the build project. Do not copy the root to CI.
+3. Run your usual `sideband()` build and deploy all three JSON files together. The next build appends one `rotate` event even if no articles changed. The CLI alone does not publish. No resubscription is needed. Rotate again **before 90 days**. If the signer has expired or been lost, the root and the last trusted history can still authorize its replacement.
+
+A grant binds the root, publishing key, validity interval, next sequence and preceding event hash. New heads must use the final event’s authorization. A reader that has observed a rotation rejects the old signer, while historical revisions remain verifiable. Rotation is not retroactive revocation: isolated readers can still be shown a fork by a compromised, unexpired key. Use a known-good checkpoint for recovery. Losing or compromising the **root** requires a new identity and independent confirmation by subscribers.
 
 ### Add a cover image
 
@@ -68,7 +90,7 @@ Only configure trusted source locations, never visitor-submitted URLs. Network i
 
 ### Read a Sideband feed
 
-Open **Stations → +**, enter a domain (`example.com`), a blog URL, or a direct `feed.json` URL and click **Check feed**. Check the discovered URL and compare the public key with the one from `init` before clicking **Subscribe**. Subsequent syncs use the saved manifest URL and pinned key, not the blog page.
+Open **Stations → +**, enter a domain (`example.com`), a blog URL, or a direct `feed.json` URL and click **Check feed**. Check the discovered URL and compare the public key with the one from `init` before clicking **Subscribe**. Subsequent syncs use the saved manifest URL and pinned root, not the blog page. Open **Stations → + → fingerprint** to inspect the root and signing periods. Rewind shows the signing key used for the selected revision.
 
 For automatic discovery, serve the feed at `/sideband/feed.json` or advertise a different same-origin location in the blog’s HTML `<head>`:
 
@@ -133,8 +155,10 @@ console.log(replay(verified).posts.get(1)?.story.title);
 
 `sync` takes a **previously verified** prefix, an untrusted signed head and a callback `(after, limit) => Promise<events>`. Commit its return value only on success. A changed head causes the reader to fetch the missing suffix in batches of at most 128, never the existing log. Each publisher's signed head and verified events are persisted as a single value. `verifySignature` checks a standalone proof, **not** trust or chain continuity.
 
+For a custom publisher, `authorizeSigner(root, next.pin, lastVerifiedEvent)` issues a public grant. `useSigner(next.secret, grant)` binds the matching private signing key. Keep using `root.pin` for `sync`. For a nonempty log the new signer must first publish `{ type: "rotate" }` at the authorized boundary. Delegates cannot issue grants or sign `move` events. A fresh delegated log starts directly with its first post. The CLI handles these steps for `sideband()` users.
+
 ## Prototype boundaries
 
 - The local demo generates a single Ed25519 key per station in `.cache/demo-keys.json` (ignored by Git). These are plaintext development secrets. The reader trusts the same-origin catalog on first use and pins it thereafter. If you intentionally reset demo keys, clear browser site data, too.
 - `post`, `amend`, `retract` and `move` are supported by the library. `move` records a host hint; this demo never follows arbitrary URLs. The reader renders plain text and locally supplied cover art only.
-- No production root-key delegation or rotation, independent fork witnesses, or offline cold start yet. An isolated reader cannot detect every split view. See `plan.md` for the larger design.
+- No root replacement protocol, independent fork witnesses, or offline cold start yet. An isolated reader cannot detect every split view. See `plan.md` for the larger design.

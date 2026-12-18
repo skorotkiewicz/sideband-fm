@@ -26,9 +26,18 @@ export function pinnedStation(pin: string) {
   return index < 0 ? pins.indexOf(pin) : demos.length + index;
 }
 
+export function stationIdentity(station: number) {
+  return cache.get(station);
+}
+
+function remember(i: number, snapshot: Snapshot) {
+  cache.set(i, snapshot);
+  if (i < stations.length && snapshot.head.profile) stations[i] = snapshot.head.profile.name;
+}
+
 function commit(i: number, snapshot: Snapshot) {
   localStorage.setItem(snapshot.head.feed, JSON.stringify(snapshot));
-  cache.set(i, snapshot);
+  remember(i, snapshot);
 }
 
 function register(source: Source | XmlSource) {
@@ -69,6 +78,7 @@ export async function preview(raw: string) {
   const count = replay(snapshot.log).posts.size;
   return {
     source,
+    head: snapshot.head,
     count,
     subscribe() {
       if (snapshot.head.expires <= Date.now()) throw new Error('Expired head');
@@ -134,7 +144,7 @@ export async function restore() {
     if (!saved) continue;
     const { head, log } = JSON.parse(saved);
     const checked = await sync(pin, [], head, async (i, n) => log.slice(i, i + n), 0);
-    cache.set(station, { head, log: checked });
+    remember(station, { head, log: checked });
   }
 }
 

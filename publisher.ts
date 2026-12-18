@@ -1,19 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import { activeSigner, history, pendingRotation, withLock, writeJSON } from './publisher-state.js';
+import { lstat, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join, normalize } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { clip, entryStory, fingerprint, MAX_XML, parseSyndication } from './syndication.js';
 import { readText } from './read-text.js';
-import {
-  MAX_COVER_BYTES,
-  createIdentity,
-  publish,
-  replay,
-  signHead,
-  sync,
-  type FeedEvent,
-  type Story,
-} from './index.js';
+import { MAX_COVER_BYTES, publish, replay, signHead, type Story } from './index.js';
 
 export type SidebandOptions = {
   source: string;
@@ -21,29 +12,6 @@ export type SidebandOptions = {
   name?: string;
   url?: string;
 };
-
-async function writeJSON(path: string, value: unknown) {
-  const tmp = `${path}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(tmp, JSON.stringify(value), { flag: 'wx' });
-    await rename(tmp, path);
-  } finally {
-    await rm(tmp, { force: true });
-  }
-}
-
-async function history(pin: string) {
-  try {
-    const saved = JSON.parse(await readFile('.sideband/history.json', 'utf8'));
-    // The local checkpoint can be expired between builds, but must still be authentic.
-    const checked = await sync(pin, [], saved.head, async (i, n) => saved.log.slice(i, i + n), 0);
-    if (checked.length !== saved.log.length) throw new Error('Invalid local history');
-    return { log: checked, files: new Map<string, number>(saved.files) };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    return { log: [] as FeedEvent[], files: new Map<string, number>() };
-  }
-}
 
 // Accept a single standalone Markdown image next to the post. Never read arbitrary
 // paths or follow a link out of the posts directory when signing user content.
@@ -140,18 +108,15 @@ async function inputs(source: string, url?: string) {
 
 /** Publish Markdown or sign attributed copies of RSS and Atom entries. */
 export async function sideband({ source, output, name, url }: SidebandOptions) {
-  const secret = await readFile('.sideband/secret', 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT')
-      throw new Error('Missing signing key. Run bunx sideband-fm init in your blog project first.');
-    throw error;
-  });
-  if (!/^[0-9a-f]{64}$/.test(secret)) throw new Error('Invalid Sideband secret');
-  const key = createIdentity(Buffer.from(secret, 'hex'));
-  // One writer per identity. A clean site build may delete the public output, not the history.
-  const lock = '.sideband/build.lock';
-  await mkdir(lock);
-  try {
+  return withLock(async () => {
+    const key = await activeSigner();
     const { log, files } = await history(key.pin);
+    const canSign = () => {
+      if (key.grant && (Date.now() < key.grant.issued || Date.now() >= key.grant.expires))
+        throw new Error('Signing key is not current. Check the clock or run sideband-fm rotate.');
+    };
+    canSign();
+    if (pendingRotation(key, log)) log.push(publish(key, log.at(-1), { type: 'rotate' }));
     const { posts } = replay(log);
     const input = await inputs(source, url);
     if ('name' in input) name ??= input.name;
@@ -173,7 +138,10 @@ export async function sideband({ source, output, name, url }: SidebandOptions) {
         'Feed exceeds the current reader limit of 2 MB. Reduce the cover size before publishing.',
       );
     }
-    const head = signHead(key, log.at(-1)!, Date.now() + 7 * 86400_000);
+    canSign();
+    const profile =
+      key.grant && name?.trim() ? { name: clip(name.trim(), 80), ...(url && { url }) } : undefined;
+    const head = signHead(key, log.at(-1)!, Date.now() + 7 * 86400_000, profile);
     await mkdir(output, { recursive: true });
     await writeJSON('.sideband/history.json', { head, log, files: [...files] });
     await writeJSON(join(output, 'events.json'), log);
@@ -186,7 +154,5 @@ export async function sideband({ source, output, name, url }: SidebandOptions) {
       events: 'events.json',
     });
     return head;
-  } finally {
-    await rmdir(lock);
-  }
+  });
 }
