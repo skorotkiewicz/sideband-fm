@@ -3,6 +3,10 @@
   "module": "index.ts",
   "type": "module",
   "scripts": {
+    "demo": "bun cli.ts",
+    "dev": "bun --hot server.ts",
+    "start": "bun server.ts",
+    "test": "bun test",
     "typecheck": "bun check"
   },
   "devDependencies": {
@@ -10,5 +14,12 @@
   },
   "peerDependencies": {
     "typescript": "^7"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@noble/curves": "^2.5.1",
+    "@noble/hashes": "^2.5.1",
+    "lucide": "^1.94.0",
+    "zod": "^4.6.7"
   }
 }

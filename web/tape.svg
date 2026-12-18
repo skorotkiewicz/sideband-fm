@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="260" viewBox="0 0 540 260" fill="none">
+<defs>
+  <pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".77" fill="#16151b"/></pattern>
+  <pattern id="bars" width="3.4" height="9" patternUnits="userSpaceOnUse"><path d="M1 0V9" stroke="#18171a" stroke-width="1.7"/></pattern>
+  <path id="star" fill="#19181a" d="M0 -21 Q1 -1 16 0 Q1 1 0 21 Q-1 1 -16 0 Q-1 -1 0 -21"/>
+  <g id="screw"><circle r="4.8" fill="#fcf7e7" stroke="#18171a" stroke-width="1.8"/><path d="M-2.7 0H2.7M0-2.7V2.7" stroke="#18171a" stroke-width="1.5"/></g>
+  <g id="wheel">
+    <circle r="22.5" fill="#fdf8e8" stroke="#171619" stroke-width="1.5"/><circle r="18.5" fill="#171619"/>
+    <circle r="13.3" fill="#cfc4fa" stroke="#fef8e9" stroke-width="4" stroke-dasharray="5.6 8.33"/>
+    <circle r="9.5" fill="#cfc4fa"/>
+  </g>
+</defs>
+<!-- loose ribbon -->
+<g stroke="#19181a" stroke-linecap="round">
+  <path stroke-width="5" d="M262 194C224 264 113 210 96 270M316 167C429 223 452 48 507 74C560 102 466 187 444 116C425 50 565 20 605 29"/>
+  <path stroke-width="2" d="M313 172C429 218 459 49 508 77C550 100 467 184 448 116C433 53 572 22 605 33"/>
+  <path stroke-width="4.5" d="M210 186C125 268 53 183 94 158C140 137 142 201 43 210Q8 215 10 244"/>
+  <path stroke-width="1.4" d="M210 188C126 274 49 181 94 162C137 137 135 201 43 207Q9 211 9 232"/>
+</g>
+<use href="#star" transform="translate(77 96) scale(1.06)"/><use href="#star" transform="translate(106 71) scale(.5)"/>
+<use href="#star" transform="translate(394 210) scale(.93)"/><use href="#star" transform="translate(431 192) scale(.52)"/>
+<use href="#star" transform="translate(485 34) scale(.48)"/><use href="#star" transform="translate(34 170) scale(.49)"/>
+<g stroke="#1c191a" stroke-width="3.7" stroke-linecap="round"><path d="M393 43l9-21m5 30 20-16m-14 30 19-4M135 130l-15-6m17-11-8-10"/></g>
+<g transform="translate(271 131) rotate(-12) translate(-145 -91)" stroke="#171619" stroke-linejoin="round">
+ <rect y="9" x="-4" width="290" height="181" rx="13" fill="#171619" stroke-width="4"/>
+ <rect width="290" height="181" rx="12" fill="#fffaeb" stroke-width="3.8"/>
+ <path d="M3 130V164Q3 177 15 178H276Q287 177 287 168V128Z" fill="url(#dots)" stroke="none"/>
+ <rect x="14" y="12" width="262" height="124" rx="11" fill="#171619" stroke-width="1.7"/>
+ <rect x="18" y="16" width="254" height="115" rx="9" fill="#fff9e6" stroke-width="1.5"/>
+ <path d="M18 53H272V111H18Z" fill="#ff572f" stroke="none"/>
+ <path d="M18 79H272V96H18Z" fill="#ff962b" stroke="none"/><path d="M18 94H272V108H18Z" fill="#ffd948" stroke="none"/>
+ <path d="M18 53H272M18 108H272" stroke-width="2"/>
+ <path d="M57 33H259M57 43H259" stroke-width="1.2"/>
+ <rect x="27" y="23" width="23" height="23" rx="3" fill="#171619"/>
+ <path fill="#fff9eb" stroke="none" d="M30 43l6-17h5l6 17h-4l-1.5-4h-6l-1.5 4zm6.5-7h4l-2-6z"/>
+ <rect x="50" y="50" width="190" height="60" rx="30" fill="#171619" stroke-width="1.7"/>
+ <rect x="109" y="63" width="72" height="34" rx="6" fill="#66656b"/><path d="M112 66H178V94H112Z" fill="#fff7de" stroke="none"/>
+ <path d="M112 66H125Q131 80 125 94H112ZM178 66H163Q156 80 163 94H178Z" fill="#171619"/>
+ <path d="M134 71V90m5-13v7m5-13v19m5-13v7m5-13v19" stroke-width="1.6"/>
+ <use href="#wheel" x="80" y="80"/><use href="#wheel" x="210" y="80"/>
+ <path d="M29 115H75V124H29ZM214 115H260V124H214Z" fill="url(#bars)" stroke="none"/>
+ <path d="M83 120H207" stroke-width="1.6"/>
+ <path d="M41 181l12-35c1-3 3-4 6-4H232q5 0 6 4l12 35Z" fill="#171619" stroke-width="2"/>
+ <path d="M45 181l11-34q.5-2 4-2H232q3 0 4 3l10 33Z" fill="#fff9e8" stroke-width="1.5"/>
+ <path d="M47 178l10-31h177l11 31Z" fill="url(#dots)" stroke="none"/>
+ <g fill="#181719"><circle cx="76" cy="166" r="7"/><circle cx="215" cy="166" r="7"/><rect x="96" y="153" rx="3" width="12" height="12"/><rect x="182" y="153" rx="3" width="12" height="12"/></g>
+ <g fill="#bdb3ee"><circle cx="76" cy="167" r="4"/><circle cx="215" cy="167" r="4"/></g>
+ <use href="#screw" x="145" y="156"/><use href="#screw" x="9" y="10"/><use href="#screw" x="281" y="10"/><use href="#screw" x="9" y="171"/><use href="#screw" x="281" y="171"/>
+</g>
+</svg>

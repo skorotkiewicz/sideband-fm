@@ -1,0 +1,598 @@
+import {
+  type IconNode,
+  Search,
+  Radio,
+  Bookmark,
+  History,
+  RadioTower,
+  Plus,
+  Flower,
+  Orbit,
+  MountainSnow,
+  Disc3,
+  Moon,
+  Menu,
+  X,
+  RefreshCw,
+  SlidersHorizontal,
+  Play,
+  Shuffle,
+  Clock3,
+  Sun,
+  BadgeCheck,
+  ShieldCheck,
+  ArrowRight,
+  ArrowLeft,
+  Check,
+  LockKeyhole,
+  Download,
+  Upload,
+  BookOpen,
+  Fingerprint,
+  Headphones,
+  AudioLines,
+  Diamond,
+  ChevronRight,
+  CassetteTape,
+  ListFilter,
+  RotateCcw,
+  CircleCheck,
+  BookmarkCheck,
+} from 'lucide';
+import { stations } from '../stations';
+import { bundle, openBundle } from '../bundle';
+import { pins, refresh, restore, signals, type Signal } from './store';
+import { mixtape } from './mix';
+import { hash } from '../index';
+
+const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const input = $<HTMLInputElement>('#search input');
+const dialog = $<HTMLDialogElement>('dialog');
+const icons = {
+  search: Search,
+  home: Radio,
+  saved: Bookmark,
+  history: History,
+  bundles: RadioTower,
+  plus: Plus,
+  menu: Menu,
+  x: X,
+  refresh: RefreshCw,
+  sliders: SlidersHorizontal,
+  play: Play,
+  shuffle: Shuffle,
+  clock: Clock3,
+  sun: Sun,
+  badge: BadgeCheck,
+  shield: ShieldCheck,
+  next: ArrowRight,
+  prev: ArrowLeft,
+  check: Check,
+  lock: LockKeyhole,
+  down: Download,
+  upload: Upload,
+  read: BookOpen,
+  print: Fingerprint,
+  headphones: Headphones,
+  bars: AudioLines,
+  gem: Diamond,
+  chevron: ChevronRight,
+  tape: CassetteTape,
+  filter: ListFilter,
+  reset: RotateCcw,
+  done: CircleCheck,
+  marked: BookmarkCheck,
+};
+type Icon = keyof typeof icons;
+function svg(nodes: IconNode, size: number, name: string) {
+  return `<svg class="i ${name}" width="${size}" height="${size}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">${nodes
+    .map(
+      ([tag, attr]) =>
+        `<${tag} ${Object.entries(attr)
+          .map(([k, v]) => `${k}="${v}"`)
+          .join(' ')}/>`,
+    )
+    .join('')}</svg>`;
+}
+const icon = (name: Icon, size = 20) => svg(icons[name], size, name);
+const esc = (s: string) =>
+  s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const glyphs = [Radio, null, MountainSnow, Flower, Orbit, Disc3, Moon];
+function stationIcon(i: number) {
+  const glyph = glyphs[i];
+  return `<span class="station-icon s${i}">${glyph ? svg(glyph, 18, '') : `<svg width="19" height="19" viewBox="0 0 13 13" fill="currentColor"><path fill-rule="evenodd" d="M3 1h1v1H3zm6 0h1v1H9zM4 2h1v1H4zm4 0h1v1H8zM3 3h7v1h1v1h1v1h1v4h-2V8h-1v3H8v-1H5v1H3V8H2v2H0V6h1V5h1V4h1zm0 2v2h2V5zm5 0v2h2V5zM1 11h2v1H1zm9 0h2v1h-2z"/></svg>`}</span>`;
+}
+const action = (id: string, label: string, cls = '') =>
+  `<button class="${cls}" data-action="${id}">${label}</button>`;
+const tool = (id: string, label: string, name: Icon, size = 19, cls = '') =>
+  `<button class="icon ${cls}" data-action="${id}" title="${label}" aria-label="${label}">${icon(name, size)}</button>`;
+const close = tool('close', 'Close', 'x', 22, 'close');
+const pages = { home: 'All signals', saved: 'Saved', history: 'Reading history', bundles: 'Pirate radio' };
+const topics = ['Any', 'Culture', 'Tech', 'Nature', 'Design'];
+const read = <T>(key: string, fallback: T): T => JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback;
+const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
+let following = read('following', [0, 1, 2, 3, 4]);
+let history = read<string[]>('history', []);
+let saved = read<string[]>('saved', []);
+let items: Signal[] = [],
+  mix: Signal[] = [];
+let page = 'home',
+  unread = false,
+  topic = 'Any',
+  oldest = false,
+  reading = '',
+  track = -1;
+let budget = read('budget', 10),
+  mood = read('mood', 'Any');
+let syncing = false,
+  status = 'Syncing';
+const followed = () => items.filter((s) => following.includes(s.station));
+const find = (id: string) => items.find((s) => s.id === id)!;
+const clues = () => items.filter((s) => s.clue && history.includes(s.id));
+const minutes = (m: Signal[]) => m.reduce((n, s) => n + s.minutes, 0);
+const date = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+let timer: ReturnType<typeof setTimeout>;
+function toast(message: string) {
+  clearTimeout(timer);
+  (dialog.open ? dialog : document.body).append($('#toast'));
+  $('#toast').textContent = message;
+  $('#toast').classList.add('visible');
+  timer = setTimeout(() => $('#toast').classList.remove('visible'), 3200);
+}
+function age(time: number) {
+  const diff = Math.max(1, Math.floor((Date.now() - time) / 60_000));
+  return (
+    (diff < 60 ? `${diff}m` : diff < 1440 ? `${Math.floor(diff / 60)}h` : `${Math.floor(diff / 1440)}d`) +
+    ' ago'
+  );
+}
+function renderSide() {
+  const chosen = (id: string) => (!input.value && id === page ? 'nav-item active' : 'nav-item');
+  const count = (arr: Signal[]) => arr.filter((s) => !history.includes(s.id)).length || '';
+  const collected = clues().length;
+  $('aside').innerHTML = `
+    <nav aria-label="Library">
+      <h3>Library</h3>
+      ${Object.entries(pages)
+        .map(([id, label]) =>
+          action(
+            id,
+            `${icon(id as Icon, 21)}${label}${id === 'home' ? `<span class="count">${count(followed())}</span>` : ''}`,
+            chosen(id),
+          ),
+        )
+        .join('')}
+    </nav>
+    <nav aria-label="Stations" id="stations">
+      <h3>Stations ${tool('stations', 'Manage stations', 'plus', 20)}</h3>
+      ${following.map((i) => action(`station:${i}`, `${stationIcon(i)}${stations[i]}<span class="count">${count(items.filter((s) => s.station === i))}</span>`, chosen(`station:${i}`))).join('')}
+      ${!following.length ? action('stations', 'Find stations', 'nav-item') : ''}
+    </nav>
+    <button class="secret" data-action="secret">
+      <span class="secret-top">${icon('gem', 19)}Secret frequency</span>
+      <span class="progress">${[1, 2, 3].map((n) => `<i class="${collected >= n ? 'filled' : ''}"></i>`).join('')}</span>
+      <span>${collected < 3 ? `${collected} of 3 clues collected ${icon('lock', 14)}` : `Encore unlocked ${icon('next', 16)}`}</span>
+    </button>`;
+}
+function renderHero() {
+  if (!mix.length) return '';
+  return `<section class="hero">
+    <img class="tape-art" src="/tape.svg" alt="">
+    <div class="hero-content"><div class="date">${icon('sun', 19)}${date}</div>
+      <h1>Daily Mixtape</h1>
+      <p>${mix.length} signal${mix.length === 1 ? '' : 's'} <b>·</b> ${minutes(mix)} min read</p>
+      <div class="actions">
+        ${action('track:0', icon('play', 16) + 'Start reading', 'primary')}
+        ${action('remix', icon('shuffle', 17) + 'Remix', 'secondary')}
+      </div>
+    </div>
+  </section>`;
+}
+function byline(s: Signal) {
+  return `<div class="byline">${action(`station:${s.station}`, `${stationIcon(s.station)}${stations[s.station]}`)}${tool('proof:' + s.id, 'Inspect verified signature', 'badge', 17)}<span>·</span><time>${age(s.time)}</time></div>`;
+}
+function bookmark(s: Signal) {
+  const on = saved.includes(s.id);
+  return tool(
+    'save:' + s.id,
+    on ? 'Remove from saved' : 'Save signal',
+    'saved',
+    22,
+    'save ' + (on ? 'on' : ''),
+  );
+}
+function card(s: Signal) {
+  const open = 'open:' + s.id;
+  return `<article class="card ${history.includes(s.id) ? 'seen' : ''}">
+    <button class="cover" data-action="${open}" aria-label="Open ${esc(s.title)}"><img src="/art/${s.art}.webp" alt=""></button>
+    <div class="details">
+      ${byline(s)}
+      <button class="copy" data-action="${open}"><strong>${esc(s.title)}</strong><span>${esc(s.summary)}</span></button>
+      <div class="meta">${icon('clock', 14)}${s.minutes} min read <span>·</span> ${s.topic}${history.includes(s.id) ? `<span>·</span>${icon('check', 15)} Read` : ''}</div>
+    </div>${bookmark(s)}
+  </article>`;
+}
+function render() {
+  renderSide();
+  const query = input.value.toLowerCase().trim();
+  const isHome = page === 'home' && !query;
+  let title = 'Latest signals',
+    rows = followed();
+  if (query) title = 'Search results';
+  else if (page === 'saved') {
+    title = 'Saved';
+    rows = items.filter((s) => saved.includes(s.id));
+  } else if (page === 'history') {
+    title = 'Reading history';
+    rows = history.map(find).filter(Boolean);
+  } else if (page.startsWith('station:')) {
+    const i = Number(page.split(':')[1]);
+    title = stations[i]!;
+    rows = items.filter((s) => s.station === i);
+  }
+  rows = rows.filter(
+    (s) =>
+      (!unread || !history.includes(s.id)) &&
+      (topic === 'Any' || s.topic === topic) &&
+      [s.title, s.summary, stations[s.station]!, s.body, s.topic].join(' ').toLowerCase().includes(query),
+  );
+  if (oldest) rows.reverse();
+  const filtered = topic !== 'Any' || oldest;
+  $('#content').innerHTML = `${isHome ? renderHero() : ''}
+    <div class="section-title">
+      <h2>${title}</h2>
+      <div class="controls">
+        ${page === 'history' && !query ? '' : `<div class="switch">${action('all', 'All', !unread ? 'selected' : '')}${action('unread', 'Unread', unread ? 'selected' : '')}</div>`}
+        ${tool('filters', 'Filter and sort', 'sliders', 18, filtered ? 'set' : '')}
+      </div>
+    </div>
+    ${filtered ? action('clearfilters', `${topic === 'Any' ? 'All topics' : topic} · ${oldest ? 'Oldest first' : 'Newest first'} ${icon('x', 15)}`, 'chip') : ''}
+    ${
+      rows.map(card).join('') ||
+      `<div class="empty">${icon('bars', 36)}<h2>${syncing ? 'Verifying signals…' : query || filtered ? 'No matching signals' : unread ? 'You’re caught up' : page === 'saved' ? 'No saved signals yet' : page === 'history' ? 'Nothing read yet' : 'No signals yet'}</h2>
+    ${!syncing ? action('home', 'Back to all signals', 'secondary') : ''}</div>`
+    }`;
+}
+function navigate(to: string) {
+  page = to;
+  input.value = '';
+  unread = false;
+  topic = 'Any';
+  oldest = false;
+  document.body.classList.remove('show');
+  dialog.close();
+  render();
+  window.scrollTo(0, 0);
+}
+function modal(title: string, body: string, symbol: Icon) {
+  document.body.append($('#toast'));
+  dialog.className = 'panel';
+  dialog.innerHTML = `${close}<h2 id="dialog-title">${icon(symbol, 24)}${title}</h2>${body}`;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+}
+function stationManager() {
+  modal(
+    'Tune in',
+    `<p>Follow a station from the signed demo catalog.</p>` +
+      stations
+        .map(
+          (name, i) =>
+            `<div class="selection">${stationIcon(i)}${name}${action('follow:' + i, following.includes(i) ? icon('check', 16) + 'Following' : '+ Follow', following.includes(i) ? 'secondary' : 'primary')}</div>`,
+        )
+        .join(''),
+    'home',
+  );
+}
+function select(label: string, id: string, options: string[], value: string) {
+  return `<label class="field">${label}<select id="${id}">${options.map((o) => `<option ${o === value ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
+}
+function remix(shuffle = false) {
+  mix = mixtape(followed(), history, budget, mood, shuffle);
+}
+function showMix() {
+  modal(
+    'Remix your tape',
+    `<p>Choose a time limit and a favorite topic. We’ll leave room for one wildcard station.</p>
+    ${select('Time budget', 'budget', ['5 min', '10 min', '15 min'], budget + ' min')}${select('Favor a topic', 'mood', topics, mood)}
+    ${action('shuffle', icon('shuffle', 18) + 'Make a new mix', 'primary wide')}`,
+    'tape',
+  );
+}
+function proof(s: Signal) {
+  const last = s.versions.at(-1)!;
+  modal(
+    'Verified signal',
+    `<p>Signed by the pinned demo key for <b>${stations[s.station]}</b>. The signature and hash chain were checked on this device.</p>
+    <h3>Ed25519 public key</h3><code>${last.feed}</code><h3>SHA-256 · event #${last.seq}</h3><code>${hash(last)}</code>
+    <h3>Version history</h3>${s.versions.map((v) => `<p class="version"><b>${v.payload.type === 'post' ? 'Published' : 'Edited'}</b> · ${new Date(v.time).toLocaleString()}<br>${'story' in v.payload ? esc(v.payload.story.title) : ''}</p>`).join('')}
+    ${action(`resume:${s.id}`, 'Read signal ' + icon('next', 16), 'primary wide')}`,
+    'shield',
+  );
+}
+function article(s: Signal, index = -1) {
+  reading = s.id;
+  track = index;
+  const found = s.clue && !history.includes(s.id);
+  history = [s.id, ...history.filter((id) => id !== s.id)];
+  write('history', history);
+  render();
+  document.body.append($('#toast'));
+  dialog.className = 'reader';
+  dialog.innerHTML = `<div class="reader-top">${index < 0 ? byline(s) : `<b>${icon('tape')} Daily Mixtape · ${index + 1} / ${mix.length}</b>`}${bookmark(s)}${close}</div>
+    <img class="reader-art" src="/art/${s.art}.webp" alt="">
+    <section>${index >= 0 ? byline(s) : ''}<h1 id="dialog-title">${esc(s.title)}</h1>
+      <p class="summary">${esc(s.summary)}</p>
+      ${esc(s.body)
+        .split('\n\n')
+        .map((p) => `<p>${p}</p>`)
+        .join('')}
+      ${s.clue ? action('secret', `${icon('gem', 18)}Clue collected · ${clues().length} of 3 ${icon('chevron', 17)}`, 'chip') : ''}
+      <div class="actions bottom">
+      ${action(`proof:${s.id}`, icon('shield', 17) + (s.versions.length > 1 ? 'View edits' : 'Verified'), 'secondary')}
+      ${index < 0 ? action('close', 'Done ' + icon('check', 17), 'primary') : `${index ? tool('track:' + (index - 1), 'Previous signal', 'prev') : ''}${index + 1 < mix.length ? action('track:' + (index + 1), 'Next ' + icon('next', 17), 'primary') : action('finish', 'Finish mix', 'primary')}`}
+      </div>
+    </section>`;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  if (found)
+    toast(clues().length === 3 ? 'Secret frequency unlocked!' : `Clue found! ${clues().length} of 3`);
+}
+function secret() {
+  const n = clues().length;
+  modal(
+    'Secret frequency',
+    n === 3
+      ? `<p>You unlocked the encore: a tiny story from the other side of the dial.</p>
+    <img class="bonus" alt="" src="/art/11.webp"><h2>The station between stations</h2><p>Every night at 2:17 the old receiver played a minute of birdsong. We followed the signal to an empty greenhouse, where a microphone was wired to a timer. On the wall someone had taped a note: “For the night shift, so they get a little morning too.”</p>`
+      : `<p>Three stations each hid a clue in a story. Open the right signals to unlock a bonus story.</p>` +
+          ['A voice in the static', 'Under the leaves', 'Sunlight for fuel']
+            .map((hint, i) => {
+              const station = i * 2;
+              const done = clues().some((s) => s.station === station);
+              return action(
+                'station:' + station,
+                `${stationIcon(station)}${hint}${icon(done ? 'done' : 'chevron', 18)}`,
+                'selection',
+              );
+            })
+            .join(''),
+    'gem',
+  );
+}
+function pirate() {
+  const count = saved.filter(find).length;
+  modal(
+    'Pirate radio',
+    `<p>Pass saved signals to a friend as a signed JSON bundle. It includes revisions, never your reading history.</p>
+    ${count ? action('download', `${icon('down', 18)}Export ${count} saved signal${count === 1 ? '' : 's'}`, 'primary wide') : '<p>Bookmark a signal to enable export.</p>'}
+    <label class="secondary wide">${icon('upload', 18)}Verify a bundle<input type="file" accept=".json" id="file"></label>`,
+    'bundles',
+  );
+  $('#file').onchange = async (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 2_000_000) throw Error();
+      const stories = openBundle(await file.text());
+      modal(
+        'Signatures valid',
+        `<p>Offline copy. No freshness check or automatic subscriptions.</p>` +
+          stories
+            .map((s) => {
+              const i = pins.indexOf(s.pin);
+              return `<details><summary>${esc(s.title)}</summary><b>${i < 0 ? 'Unknown publisher' : stations[i] + ' · pinned'}</b><code>${s.pin}</code><p>${esc(s.body)}</p></details>`;
+            })
+            .join(''),
+        'shield',
+      );
+    } catch {
+      modal(
+        'Bundle rejected',
+        '<p>Invalid format, signature or file size. Nothing was imported.</p>',
+        'lock',
+      );
+    }
+  };
+}
+function syncStatus() {
+  $('#sync').innerHTML = `<i></i><span>${status}</span>${icon('refresh', 17)}`;
+  $('#sync').className = syncing ? 'busy' : status === 'Synced' ? '' : 'warning';
+}
+async function update(initial = false) {
+  if (syncing) return;
+  syncing = true;
+  status = 'Syncing';
+  syncStatus();
+  try {
+    if (initial) {
+      await restore();
+      items = signals();
+      if (items.length) {
+        remix();
+        render();
+      }
+    }
+    const n = await refresh();
+    status = 'Synced';
+    if (!initial) toast(n ? `${n} new events verified` : 'All stations up to date');
+  } catch (e) {
+    status = e instanceof TypeError ? 'Offline' : 'Sync failed';
+    toast(status === 'Offline' ? 'Offline · showing cached signals' : 'Sync failed · kept verified signals');
+    console.error(e);
+  } finally {
+    syncing = false;
+    syncStatus();
+    items = signals();
+    if (!mix.length) remix();
+    render();
+  }
+}
+const selection = (id: string) => $<HTMLSelectElement>(id).value;
+document.addEventListener('click', (e) => {
+  const button = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
+  if (!button) return;
+  const id = button.dataset.action!;
+  const [cmd, arg = ''] = id.split(':');
+  switch (cmd) {
+    case 'menu':
+      document.body.classList.toggle('show');
+      break;
+    case 'close':
+      dialog.close();
+      break;
+    case 'home':
+    case 'station':
+    case 'saved':
+    case 'history':
+      navigate(id);
+      break;
+    case 'stations':
+      stationManager();
+      break;
+    case 'follow': {
+      const n = Number(arg);
+      following = following.includes(n) ? following.filter((i) => i !== n) : [...following, n];
+      write('following', following);
+      remix();
+      if (page === `station:${n}`) page = 'home';
+      render();
+      stationManager();
+      break;
+    }
+    case 'remix':
+      showMix();
+      break;
+    case 'shuffle':
+      mood = selection('#mood');
+      budget = parseInt(selection('#budget'));
+      write('budget', budget);
+      write('mood', mood);
+      remix(true);
+      dialog.close();
+      render();
+      toast('New mixtape ready');
+      break;
+    case 'open':
+      article(find(arg));
+      break;
+    case 'resume':
+      article(find(arg), reading === arg ? track : -1);
+      break;
+    case 'track':
+      article(mix[Number(arg)]!, Number(arg));
+      break;
+    case 'finish':
+      dialog.close();
+      remix();
+      render();
+      toast('Mixtape complete!');
+      break;
+    case 'proof':
+      proof(find(arg));
+      break;
+    case 'secret':
+      secret();
+      break;
+    case 'save': {
+      const on = saved.includes(arg);
+      saved = on ? saved.filter((s) => s !== arg) : [arg, ...saved];
+      write('saved', saved);
+      if (dialog.open) button.outerHTML = bookmark(find(arg));
+      render();
+      if (!dialog.open) toast(on ? 'Removed from saved' : 'Signal saved');
+      break;
+    }
+    case 'bundles':
+      pirate();
+      break;
+    case 'download': {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(
+        new Blob([bundle(saved.map(find).filter(Boolean))], { type: 'application/json' }),
+      );
+      link.download = 'sideband.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      break;
+    }
+    case 'sync':
+      void update();
+      break;
+    case 'all':
+    case 'unread':
+      unread = cmd === 'unread';
+      render();
+      break;
+    case 'filters':
+      modal(
+        'Filter signals',
+        `${select('Topic', 'topic', topics, topic)}${select('Sort by', 'sort', ['Newest first', 'Oldest first'], oldest ? 'Oldest first' : 'Newest first')}${action('apply', 'Apply filters', 'primary wide')}`,
+        'filter',
+      );
+      break;
+    case 'apply':
+      topic = selection('#topic');
+      oldest = selection('#sort') === 'Oldest first';
+      dialog.close();
+      render();
+      break;
+    case 'clearfilters':
+      topic = 'Any';
+      oldest = false;
+      render();
+      break;
+    case 'profile':
+      modal(
+        'Reader settings',
+        `<p>Follows, saves and reading history stay in this browser. Station keys are pinned on first use.</p>
+      ${action('stations', icon('home') + 'Manage stations', 'secondary wide')}
+      ${action('confirm', icon('reset') + 'Clear history', 'secondary wide')}`,
+        'headphones',
+      );
+      break;
+    case 'confirm':
+      modal(
+        'Clear reading history?',
+        `<p>All signals will be marked unread and clue progress will reset. Saved signals won’t change.</p>${action('reset', 'Clear history', 'primary wide')}`,
+        'history',
+      );
+      break;
+    case 'reset':
+      history = [];
+      write('history', history);
+      remix();
+      navigate('home');
+      break;
+  }
+});
+dialog.addEventListener('close', () => document.body.append($('#toast')));
+dialog.addEventListener('click', (e) => {
+  const rect = dialog.getBoundingClientRect();
+  if (
+    e.target === dialog &&
+    (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom)
+  )
+    dialog.close();
+});
+$('#search').insertAdjacentHTML('afterbegin', icon('search', 19));
+$('#menu').innerHTML = icon('menu', 24);
+input.oninput = () => {
+  unread = false;
+  topic = 'Any';
+  oldest = false;
+  render();
+  window.scrollTo(0, 0);
+};
+window.addEventListener('keydown', (e) => {
+  if (dialog.open) return;
+  if (e.key === '/' && document.activeElement !== input) {
+    e.preventDefault();
+    input.focus();
+  }
+  if (e.key === 'Escape') {
+    document.body.classList.remove('show');
+    input.blur();
+  }
+});
+void update(true);

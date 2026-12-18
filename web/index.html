@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sideband — Signal reader</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="preload" href="/dm.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/app.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <button id="menu" class="icon" aria-label="Toggle navigation" data-action="menu"></button>
+      <button class="logo" data-action="home" aria-label="Sideband home">
+        <svg
+          width="39"
+          height="39"
+          viewBox="0 0 42 42"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="5.6"
+          stroke-linecap="round"
+        >
+          <path d="M4 20v4m8-12v18m9-26v34m9-25v16m8-10v4" /></svg
+        >Sideband
+      </button>
+      <div class="tools">
+        <label id="search"
+          ><input
+            type="search"
+            placeholder="Search signals..."
+            aria-label="Search signals"
+            maxlength="120"
+          /><kbd>/</kbd></label
+        >
+        <button id="sync" data-action="sync" title="Sync and verify stations"></button>
+        <button id="profile" data-action="profile" aria-label="Reader settings">
+          <svg
+            viewBox="0 0 44 44"
+            width="40"
+            height="40"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+          >
+            <circle cx="22" cy="22" r="20.5" fill="#ffda53" />
+            <g transform="rotate(12 22 22)" stroke-linecap="round">
+              <path d="M16 14v6m12-6v6" stroke-width="3.8" />
+              <path d="M12 25q10 15 20 0" stroke-width="2.7" />
+            </g>
+          </svg>
+        </button>
+      </div>
+    </header>
+    <button class="scrim" data-action="menu" aria-label="Close navigation"></button>
+    <aside></aside>
+    <main>
+      <div id="content"><p>Verifying signals…</p></div>
+    </main>
+    <dialog aria-labelledby="dialog-title"></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>
