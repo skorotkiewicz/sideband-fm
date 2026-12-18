@@ -68,7 +68,9 @@ Restart the server after changing the browser code; it bundles the app at startu
 ### Try it
 
 - **Daily Mixtape:** remix for 5, 10 or 15 minutes. Unread stories come first. The default mix contains all three clues.
-- **Inspect a signature:** click the purple check by Pixel Dispatch for the pinned key, event hash and headline revision.
+- **Rewind:** click **Rewind** on Pixel Dispatch or any edited post. Drag the timeline to see past versions, or select a revision and click **Compare** to check it against any earlier one. **Version history** lists the edits and **Verified signature** shows the key and hash for the selected event. Times are supplied by the publisher, not independently timestamped.
+- **Updated since you last read:** reopening the latest article marks that version read. Previewing a comparison does not. Edited posts return to Unread, and the reader compares them with the last version you opened. Clearing reading history also clears these markers.
+- **Integrity alerts:** when a subscribed publisher changes keys, rolls back or sends conflicting history, the reader rejects that update and retains the last verified copy. A successful sync clears the alert.
 - **Pirate radio:** bookmark a story, export a JSON bundle and verify it locally. Try changing a word in the file; verification should fail. This works offline in an already-open tab. A valid signature proves authorship under a particular key, not freshness or the truth of a claim.
 - **Stations:** use **+** to manage follows. Press `/` to search. Read state, bookmarks and follows stay in browser storage.
 

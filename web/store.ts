@@ -1,6 +1,7 @@
 import { replay, sync, type FeedEvent, type Story } from '../index';
 import { stations as demos } from '../stations';
-import { feedUrl, json, loadFeed, type Snapshot, type Source } from './feed';
+import { coverFor } from './rewind';
+import { feedUrl, integrityReason, json, loadFeed, type Snapshot, type Source } from './feed';
 
 export type Signal = Story & {
   cover?: string;
@@ -57,12 +58,7 @@ export function signals() {
     for (const [seq, post] of replay(log).posts) {
       all.push({
         ...post.story,
-        // v1 Markdown feeds also carry art: 0. Only demo stations own the bundled artwork.
-        cover: post.story.image
-          ? `data:${post.story.image.type};base64,${post.story.image.data}`
-          : station < demos.length
-            ? `/art/${post.story.art}.webp`
-            : undefined,
+        cover: coverFor(post.story, station),
         station,
         id: `${station}-${seq}`,
         time: post.versions[0]!.time,
@@ -86,6 +82,8 @@ export async function restore() {
   }
 }
 
+// Keep a warning visible until this particular station verifies successfully.
+export const integrityWarnings = new Map<number, string>();
 export async function refresh(following: number[]) {
   const jobs = [refreshDemos()];
   for (const [offset, source] of sources.entries()) {
@@ -93,11 +91,18 @@ export async function refresh(following: number[]) {
     if (!following.includes(station)) continue;
     const current = cache.get(station);
     jobs.push(
-      loadFeed(source.url, source, current).then(({ snapshot }) => {
-        if (cache.get(station) !== current) return 0;
-        commit(station, snapshot);
-        return snapshot.log.length - (current?.log.length ?? 0);
-      }),
+      loadFeed(source.url, source, current)
+        .catch((error: unknown) => {
+          const reason = integrityReason(error);
+          if (reason) integrityWarnings.set(station, reason);
+          throw error;
+        })
+        .then(({ snapshot }) => {
+          if (cache.get(station) !== current) return 0;
+          commit(station, snapshot);
+          integrityWarnings.delete(station);
+          return snapshot.log.length - (current?.log.length ?? 0);
+        }),
     );
   }
   const results = await Promise.allSettled(jobs);

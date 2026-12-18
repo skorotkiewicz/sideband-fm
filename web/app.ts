@@ -38,12 +38,23 @@ import {
   RotateCcw,
   CircleCheck,
   BookmarkCheck,
+  Rewind,
+  ShieldAlert,
 } from 'lucide';
 import { feedUrl } from './feed';
 import { bundle, openBundle } from '../bundle';
-import { pinnedStation, preview, refresh, restore, signals, stations, type Signal } from './store';
+import {
+  integrityWarnings,
+  pinnedStation,
+  preview,
+  refresh,
+  restore,
+  signals,
+  stations,
+  type Signal,
+} from './store';
 import { mixtape } from './mix';
-import { hash } from '../index';
+import { esc, hasUpdate, mountRewind, proofDetails } from './rewind';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const input = $<HTMLInputElement>('#search input');
@@ -82,6 +93,8 @@ const icons = {
   reset: RotateCcw,
   done: CircleCheck,
   marked: BookmarkCheck,
+  rewind: Rewind,
+  warning: ShieldAlert,
 };
 type Icon = keyof typeof icons;
 function svg(nodes: IconNode, size: number, name: string) {
@@ -95,8 +108,6 @@ function svg(nodes: IconNode, size: number, name: string) {
     .join('')}</svg>`;
 }
 const icon = (name: Icon, size = 20) => svg(icons[name], size, name);
-const esc = (s: string) =>
-  s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const glyphs = [Radio, null, MountainSnow, Flower, Orbit, Disc3, Moon];
 function stationIcon(i: number) {
   const glyph = i < glyphs.length ? glyphs[i] : RadioTower;
@@ -113,6 +124,9 @@ const read = <T>(key: string, fallback: T): T => JSON.parse(localStorage.getItem
 const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
 let following = read('following', [0, 1, 2, 3, 4]);
 let history = read<string[]>('history', []);
+let readRevisions = read<Record<string, number>>('readRevisions', {});
+const updated = (s: Signal) => hasUpdate(s.versions, readRevisions[s.id]);
+const needsReading = (s: Signal) => !history.includes(s.id) || updated(s);
 let saved = read<string[]>('saved', []);
 let items: Signal[] = [],
   mix: Signal[] = [];
@@ -148,7 +162,7 @@ function age(time: number) {
 }
 function renderSide() {
   const chosen = (id: string) => (!input.value && id === page ? 'nav-item active' : 'nav-item');
-  const count = (arr: Signal[]) => arr.filter((s) => !history.includes(s.id)).length || '';
+  const count = (arr: Signal[]) => arr.filter(needsReading).length || '';
   const collected = clues().length;
   $('aside').innerHTML = `
     <nav aria-label="Library">
@@ -203,12 +217,20 @@ function bookmark(s: Signal) {
 }
 function card(s: Signal) {
   const open = 'open:' + s.id;
-  return `<article class="card ${history.includes(s.id) ? 'seen' : ''}">
+  const changes =
+    s.versions.length > 1
+      ? action(
+          `proof:${s.id}`,
+          `${icon('rewind', 14)}${updated(s) ? 'Updated · See changes' : `Rewind · ${s.versions.length} versions`}`,
+          `rewind-link ${updated(s) ? 'updated' : ''}`,
+        )
+      : '';
+  return `<article class="card ${!needsReading(s) ? 'seen' : ''}">
     ${s.cover ? `<button class="cover" data-action="${open}" aria-label="Open ${esc(s.title)}"><img src="${s.cover}" alt="${esc(s.image?.alt ?? '')}"></button>` : ''}
     <div class="details">
       ${byline(s)}
       <button class="copy" data-action="${open}"><strong>${esc(s.title)}</strong><span>${esc(s.summary)}</span></button>
-      <div class="meta">${icon('clock', 14)}${s.minutes} min read <span>·</span> ${s.topic}${history.includes(s.id) ? `<span>·</span>${icon('check', 15)} Read` : ''}</div>
+      <div class="meta">${icon('clock', 14)}${s.minutes} min read <span>·</span> ${s.topic}${!needsReading(s) ? `<span>·</span>${icon('check', 15)} Read` : ''}${changes}</div>
     </div>${bookmark(s)}
   </article>`;
 }
@@ -232,13 +254,20 @@ function render() {
   }
   rows = rows.filter(
     (s) =>
-      (!unread || !history.includes(s.id)) &&
+      (!unread || needsReading(s)) &&
       (topic === 'Any' || s.topic === topic) &&
       [s.title, s.summary, stations[s.station]!, s.body, s.topic].join(' ').toLowerCase().includes(query),
   );
   if (oldest) rows.reverse();
   const filtered = topic !== 'Any' || oldest;
-  $('#content').innerHTML = `${isHome ? renderHero() : ''}
+  const warnings = [...integrityWarnings]
+    .filter(([i]) => following.includes(i))
+    .map(
+      ([i, reason]) =>
+        `<div class="integrity-alert" role="alert">${icon('warning', 22)}<div><strong>${esc(stations[i]!)} · Update rejected</strong><br>${esc(reason)} Showing the last verified copy.</div></div>`,
+    )
+    .join('');
+  $('#content').innerHTML = `${warnings}${isHome ? renderHero() : ''}
     <div class="section-title">
       <h2>${esc(title)}</h2>
       <div class="controls">
@@ -347,7 +376,11 @@ function select(label: string, id: string, options: string[], value: string) {
   return `<label class="field">${label}<select id="${id}">${options.map((o) => `<option ${o === value ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
 }
 function remix(shuffle = false) {
-  mix = mixtape(followed(), history, budget, mood, shuffle);
+  const seen = history.filter((id) => {
+    const s = find(id);
+    return s && !updated(s);
+  });
+  mix = mixtape(followed(), seen, budget, mood, shuffle);
 }
 function showMix() {
   modal(
@@ -358,18 +391,33 @@ function showMix() {
     'tape',
   );
 }
-function proof(s: Signal) {
+function proof(s: Signal, previous?: number) {
   const last = s.versions.at(-1)!;
+  const resume = action(`resume:${s.id}`, 'Read latest ' + icon('next', 16), 'primary wide');
+  if (s.versions.length > 1) {
+    modal(
+      'Rewind',
+      `<div class="rewind-title">${esc(stations[s.station]!)} · ${esc(s.title)}</div>
+      <div id="timeline"></div>${resume}`,
+      'rewind',
+    );
+    dialog.classList.add('rewind-panel');
+    mountRewind($('#timeline'), s, previous ?? readRevisions[s.id]);
+    return;
+  }
   modal(
     'Verified signal',
     `<p>Signed by the pinned key for <b>${esc(stations[s.station]!)}</b>. The signature and hash chain were checked on this device.</p>
-    <h3>Ed25519 public key</h3><code>${last.feed}</code><h3>SHA-256 · event #${last.seq}</h3><code>${hash(last)}</code>
-    <h3>Version history</h3>${s.versions.map((v) => `<p class="version"><b>${v.payload.type === 'post' ? 'Published' : 'Edited'}</b> · ${new Date(v.time).toLocaleString()}<br>${'story' in v.payload ? esc(v.payload.story.title) : ''}</p>`).join('')}
-    ${action(`resume:${s.id}`, 'Read signal ' + icon('next', 16), 'primary wide')}`,
+    ${proofDetails(last)}
+    <h3>Version history</h3><p class="version"><b>Published</b> · ${new Date(last.time).toLocaleString()}<br>${esc(s.title)}</p>
+    ${resume}`,
     'shield',
   );
 }
 function article(s: Signal, index = -1) {
+  const previous = updated(s) ? readRevisions[s.id] : undefined;
+  readRevisions[s.id] = s.versions.at(-1)!.seq;
+  write('readRevisions', readRevisions);
   reading = s.id;
   track = index;
   const found = s.clue && !history.includes(s.id);
@@ -381,6 +429,7 @@ function article(s: Signal, index = -1) {
   dialog.innerHTML = `<div class="reader-top">${index < 0 ? byline(s) : `<b>${icon('tape')} Daily Mixtape · ${index + 1} / ${mix.length}</b>`}${bookmark(s)}${close}</div>
     ${s.cover ? `<img class="reader-art" src="${s.cover}" alt="${esc(s.image?.alt ?? '')}">` : ''}
     <section>${index >= 0 ? byline(s) : ''}<h1 id="dialog-title">${esc(s.title)}</h1>
+      ${previous ? action(`proof:${s.id}:${previous}`, icon('rewind', 16) + 'Updated since you last read · See changes', 'rewind-link updated') : ''}
       ${s.summary !== s.body ? `<p class="summary">${esc(s.summary)}</p>` : ''}
       ${esc(s.body)
         .split('\n\n')
@@ -388,7 +437,7 @@ function article(s: Signal, index = -1) {
         .join('')}
       ${s.clue ? action('secret', `${icon('gem', 18)}Clue collected · ${clues().length} of 3 ${icon('chevron', 17)}`, 'chip') : ''}
       <div class="actions bottom">
-      ${action(`proof:${s.id}`, icon('shield', 17) + (s.versions.length > 1 ? 'View edits' : 'Verified'), 'secondary')}
+      ${action(`proof:${s.id}:${previous ?? ''}`, s.versions.length > 1 ? icon('rewind', 17) + 'Rewind' : icon('shield', 17) + 'Verified', 'secondary')}
       ${index < 0 ? action('close', 'Done ' + icon('check', 17), 'primary') : `${index ? tool('track:' + (index - 1), 'Previous signal', 'prev') : ''}${index + 1 < mix.length ? action('track:' + (index + 1), 'Next ' + icon('next', 17), 'primary') : action('finish', 'Finish mix', 'primary')}`}
       </div>
     </section>`;
@@ -467,6 +516,9 @@ async function update(initial = false) {
     if (initial) {
       await restore();
       items = signals();
+      // Migrate old ID-only reading history from the cached copy, before network sync.
+      for (const s of items) if (history.includes(s.id)) readRevisions[s.id] ??= s.versions.at(-1)!.seq;
+      write('readRevisions', readRevisions);
       if (items.length) {
         remix();
         render();
@@ -492,7 +544,7 @@ document.addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
   if (!button) return;
   const id = button.dataset.action!;
-  const [cmd, arg = ''] = id.split(':');
+  const [cmd, arg = '', previous] = id.split(':');
   switch (cmd) {
     case 'menu':
       document.body.classList.toggle('show');
@@ -548,7 +600,7 @@ document.addEventListener('click', (e) => {
       toast('Mixtape complete!');
       break;
     case 'proof':
-      proof(find(arg));
+      proof(find(arg), previous ? Number(previous) : undefined);
       break;
     case 'secret':
       secret();
@@ -619,6 +671,8 @@ document.addEventListener('click', (e) => {
       break;
     case 'reset':
       history = [];
+      readRevisions = {};
+      write('readRevisions', readRevisions);
       write('history', history);
       remix();
       navigate('home');

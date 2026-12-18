@@ -38,6 +38,17 @@ export function feedUrl(raw: string) {
   return url.href;
 }
 
+// Do not label an ordinary network failure or expired checkpoint as a rewrite.
+export function integrityReason(error: unknown) {
+  if (!(error instanceof Error)) return;
+  if (error.message.startsWith('Station key changed')) return 'The publisher key changed.';
+  if (error.message === 'Rollback') return 'The station sent an older history.';
+  if (error.message === 'Conflicting head' || error.message === 'Gap or conflicting history')
+    return 'The station sent a conflicting history.';
+  if (error.message === 'Untrusted key' || error.message === 'Untrusted key or invalid signature')
+    return 'The signature did not verify.';
+}
+
 // Read only the three sibling files written by the publisher. The public site
 // URL and display name in the manifest are not trusted as routing instructions.
 export async function loadFeed(
