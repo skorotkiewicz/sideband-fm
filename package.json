@@ -2,6 +2,11 @@
   "name": "sideband-fm",
   "version": "0.0.1",
   "description": "Sign and verify append-only blog feeds with Sideband",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/skorotkiewicz/sideband-fm.git"
+  },
   "type": "module",
   "main": "./dist/main.js",
   "types": "./dist/main.d.ts",

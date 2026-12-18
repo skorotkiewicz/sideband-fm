@@ -8,10 +8,10 @@ Use `sideband()` from `sideband-fm` to publish a blog. It reads Markdown, signs 
 
 ### One-time setup
 
-To try the unpublished build, run `bun install` and `npm pack` in this repository. Then run these commands from your blog project, **outside the public web root**:
+Run these commands from your blog project, **outside the public web root**:
 
 ```sh
-bun add /path/to/sideband-fm-0.1.0.tgz
+bun add sideband-fm
 bunx sideband-fm init
 ```
 
