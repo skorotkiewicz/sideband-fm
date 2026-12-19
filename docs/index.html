@@ -119,7 +119,7 @@ await sideband({
 bunx sideband-fm rewind hello.md --diff
 bunx sideband-fm doctor https://radio.example/sideband/feed.json</code></pre>
         <h3>Git-native publishing · 0.3.0 preview</h3>
-        <p>Run <code>bunx sideband-fm automate</code> in an initialized blog. The generator creates a GitHub Actions workflow for Pages or a static site artifact. Follow the <a href="https://github.com/skorotkiewicz/sideband-fm/blob/main/README-dev.md#git-native-publishing">setup guide</a> to seed encrypted history and protect the delegated signer. Keep the root secret offline. A daily check can refresh the signed checkpoint between posts.</p>
+        <p>Run <code>bunx sideband-fm automate</code> in an initialized blog. The generator creates a GitHub Actions workflow for Pages or a static site artifact. Follow the <a href="https://github.com/skorotkiewicz/sideband-fm/blob/main/README.md#git-native-publishing">setup guide</a> to seed encrypted history and protect the delegated signer. Keep the root secret offline. A daily check can refresh the signed checkpoint between posts.</p>
         <h3>Listen in the terminal</h3>
         <p><code>verify</code> checks the signed head and event chain. Compare an unfamiliar root independently before trusting it. <code>tune</code> confirms the root or asks whether to accept unsigned XML. For automation, supply <code>--pin ROOT</code> or <code>--unsigned</code> respectively.</p>
         <pre><code>bunx sideband-fm verify https://radio.example/sideband/feed.json
