@@ -19,6 +19,10 @@ Back up `.sideband/` privately and move `.sideband/secret` offline. Never serve 
 
 `init` prompts for the station name, optional website URL, Markdown or RSS/Atom source and output. `init --yes` or noninteractive input uses `./posts` and `./public/sideband` without prompts. Existing configuration is reused, not replaced. `init` never overwrites an existing identity.
 
+**Interactive terminal:** Use ↑/↓ and Enter to select a source, post, revision or topic. Press Ctrl+C to cancel a prompt. `rewind` opens the post picker; `rewind --diff` compares a chosen edit with its predecessor. `remix` asks for a budget and topic. New subscriptions default to **No** until you confirm the publisher root or accept unsigned XML.
+
+**Automation:** Clack loads only for interactive commands with both stdin and stdout connected to a terminal. Set `CI=1` to force plain output and skip prompts even with a terminal. `rewind hello.md`, `remix --minutes 10` and `init --yes` bypass the pickers. Use `tune URL --pin ROOT` or `tune URL --unsigned` for unattended subscriptions.
+
 **Upgrading an existing blog?** Do not run `init` again. Keep your original private state. To use the CLI, copy the same settings from your `sideband()` call to `sideband.config.json` in your project root:
 
 ```json

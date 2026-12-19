@@ -3,9 +3,9 @@ import { splitClue } from './clue.js';
 import { mkdir, readFile, rename, rm, writeFile, lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline/promises';
+import { answer, line, success, type UI } from './cli-ui.js';
 import { z } from 'zod';
-import { interactive, line, projectHealth, settings } from './cli-project.js';
+import { projectHealth, settings } from './cli-project.js';
 import { hash, replay, sync, type Head, type Story } from './index.js';
 import { entryStory } from './syndication.js';
 import { blogUrl, discoverFeed, readXml } from './web/discovery.js';
@@ -91,17 +91,22 @@ async function check(source: Source, read = get, pin?: string, tip?: Tip) {
   return { station, head, posts: replay(log).posts };
 }
 
-function report(result: Awaited<ReturnType<typeof check>>, trusted: boolean) {
+function report(result: Awaited<ReturnType<typeof check>>, trusted: boolean, ui?: UI) {
   const { station, head, posts } = result;
-  console.log(
-    `✓ ${line(station.name)} · ${station.seq} verified event${station.seq === 1 ? '' : 's'} · ${posts.size} live post${posts.size === 1 ? '' : 's'}`,
-  );
-  console.log(`Publisher root: ${station.pin}`);
-  if (!trusted)
-    console.log('Unpinned root. Compare it independently; signatures alone do not identify a publisher.');
-  console.log(
-    `✓ Head #${station.seq} · ${station.hash}\n✓ Valid until ${new Date(head.expires).toISOString()}`,
-  );
+  const stats = `${line(station.name)} · ${station.seq} verified event${station.seq === 1 ? '' : 's'} · ${posts.size} live post${posts.size === 1 ? '' : 's'}`;
+  const root = `Publisher root: ${station.pin}`;
+  const warning = 'Unpinned root. Compare it independently; signatures alone do not identify a publisher.';
+  const checkpoint = `Head #${station.seq} · ${station.hash}`;
+  const expiry = `Valid until ${new Date(head.expires).toISOString()}`;
+  if (ui) {
+    ui.note(`${root}\n${checkpoint}\n${expiry}`, stats);
+    if (!trusted) ui.log.warn(warning);
+  } else {
+    console.log(`✓ ${stats}`);
+    console.log(root);
+    if (!trusted) console.log(warning);
+    console.log(`✓ ${checkpoint}\n✓ ${expiry}`);
+  }
 }
 
 export async function verifyFeed(raw?: string, pin?: string) {
@@ -116,30 +121,29 @@ export async function verifyFeed(raw?: string, pin?: string) {
   report(await check(source, get, pin, tip), !!(pin || tip));
 }
 
-export async function doctor(raw?: string) {
-  const tip = await projectHealth();
+export async function doctor(raw?: string, ui?: UI) {
+  ui?.intro('Sideband FM · Station health');
+  const tip = await projectHealth(ui);
   const built = await checkLocal(tip.pin, tip);
   if (built.station.seq !== tip.seq)
     throw new Error('Local output is ahead of private history. Restore your latest backup.');
-  console.log('✓ Local manifest and signed history agree');
-  report(built, true);
+  success(ui, 'Local manifest and signed history agree');
+  report(built, true, ui);
   if (raw) {
     const remote = await discoverFeed(raw, get);
     if (!('pin' in remote)) throw new Error('Expected a signed Sideband deployment.');
     const live = await check(remote, get, tip.pin, tip);
     if (live.head.signature !== built.head.signature)
       throw new Error('Deployed checkpoint differs from local build.');
-    console.log('✓ Deployed feed matches the local checkpoint');
+    success(ui, 'Deployed feed matches the local checkpoint');
   }
+  ui?.outro('All station checks passed.');
 }
 
-async function confirm(question: string) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `)).trim());
-  } finally {
-    rl.close();
-  }
+async function confirm(ui: UI, message: string) {
+  const yes = answer(await ui.confirm({ message, initialValue: false }));
+  if (!yes) ui.outro('No subscription changes.');
+  return yes;
 }
 
 async function refresh(saved: Station) {
@@ -149,7 +153,7 @@ async function refresh(saved: Station) {
   return feed;
 }
 
-export async function tune(raw?: string, pin?: string, unsigned = false, remove = false) {
+export async function tune(raw?: string, pin?: string, unsigned = false, remove = false, ui?: UI) {
   const list = await stations();
   if (!raw) {
     if (remove || pin || unsigned) throw new Error('Specify a feed URL.');
@@ -166,7 +170,9 @@ export async function tune(raw?: string, pin?: string, unsigned = false, remove 
     console.log('Removed CLI subscription and checkpoint.');
     return;
   }
+  ui?.intro('Sideband FM · Tune in');
   const source = await discoverFeed(raw, get);
+  ui?.log.info(line(source.url));
   const known = list.find((s) => s.url === source.url);
   let station: Station;
   if ('pin' in source) {
@@ -174,22 +180,24 @@ export async function tune(raw?: string, pin?: string, unsigned = false, remove 
     const tip = known && 'pin' in known ? known : undefined;
     const verified = await check(source, get, pin, tip);
     station = verified.station;
-    report(verified, !!(pin || tip));
+    report(verified, !!(pin || tip), ui);
     if (!tip && !pin) {
-      if (!interactive) throw new Error('Confirm the root independently and repeat tune with --pin ROOT.');
-      if (!(await confirm('Have you confirmed this root and want to pin it?'))) return;
+      if (!ui) throw new Error('Confirm the root independently and repeat tune with --pin ROOT.');
+      if (!(await confirm(ui, 'Have you confirmed this root and want to pin it?'))) return;
     }
   } else {
     if (pin || (known && (!('format' in known) || known.format !== source.format)))
       throw new Error('Refusing to replace a pinned station with an unsigned or different feed.');
     if (!known && !unsigned) {
-      if (!interactive) throw new Error(`Unsigned ${source.format}. Pass --unsigned to subscribe.`);
-      if (!(await confirm(`Subscribe to unsigned ${source.format} from ${line(source.url)}?`))) return;
+      if (!ui) throw new Error(`Unsigned ${source.format}. Pass --unsigned to subscribe.`);
+      if (!(await confirm(ui, `Subscribe to unsigned ${source.format} from ${line(source.url)}?`))) return;
     }
     station = { url: source.url, name: source.name, format: source.format };
   }
   await save(list, known ? list.map((s) => (s === known ? station : s)) : [...list, station]);
-  console.log(`${known ? 'Updated' : 'Tuned in'}: ${line(station.name)} · ${line(station.url)}`);
+  const result = `${known ? 'Updated' : 'Tuned in'}: ${line(station.name)} · ${line(station.url)}`;
+  if (ui) ui.outro(result);
+  else console.log(result);
 }
 
 type Track = Pick<Story, 'title' | 'minutes' | 'topic' | 'summary'> & {
@@ -200,11 +208,33 @@ type Track = Pick<Story, 'title' | 'minutes' | 'topic' | 'summary'> & {
   body: string;
 };
 
-export async function remix(minutes: number, topic: string, read: boolean) {
+export async function remix(minutes: number, topic: string, read: boolean, ui?: UI) {
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240)
     throw new Error('Choose a budget of 1–240 minutes.');
   const list = await stations();
   if (!list.length) throw new Error('No CLI subscriptions. Run sideband-fm tune URL first.');
+  if (ui) {
+    ui.intro('Sideband FM · Remix');
+    const budget = answer(
+      await ui.text({
+        message: 'Reading budget in minutes',
+        placeholder: '10',
+        defaultValue: '10',
+        validate: (input) => {
+          const n = Number(input || 10);
+          if (!Number.isInteger(n) || n < 1 || n > 240) return 'Choose a budget of 1–240 minutes.';
+        },
+      }),
+    );
+    minutes = Number(budget);
+    topic = answer(
+      await ui.select({
+        message: 'Preferred topic',
+        options: ['Any', 'Culture', 'Nature', 'Design', 'Tech'].map((value) => ({ value, label: value })),
+      }),
+    );
+    ui.outro('Refreshing your stations…');
+  }
   const next = [...list];
   const tracks: Track[] = [];
   for (const [station, saved] of list.entries()) {

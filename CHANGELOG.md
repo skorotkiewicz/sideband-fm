@@ -3,6 +3,7 @@
 ## 0.2.0 — Command the Airwaves
 
 - Added a guided `init`, `init --yes` for automation, and `broadcast` for config-based local builds without a TypeScript script.
+- Added Clack setup and revision pickers, broadcast progress, health reports, subscription confirmation and mixtape preferences. Scripts and CI keep plain output.
 - Added `verify`, `doctor` and `rewind` with revision diffs. `identity` and `rotate` still use the same publisher state.
 - Added `tune` and `remix` for terminal reading with separate subscriptions, pinned checkpoints and explicit unsigned XML support.
 

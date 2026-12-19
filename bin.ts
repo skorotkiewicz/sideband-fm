@@ -2,7 +2,8 @@
 import { parseArgs } from 'node:util';
 import { activeSigner, rotate } from './publisher-state.js';
 import type { Grant } from './index.js';
-import { line, publishProject, rewind, setup } from './cli-project.js';
+import { publishProject, rewind, setup } from './cli-project.js';
+import { line, PromptCancelled, prompts } from './cli-ui.js';
 import { doctor, remix, tune, verifyFeed } from './cli-reader.js';
 
 function describe(root: string, grant?: Grant) {
@@ -56,14 +57,26 @@ async function run([cmd, ...args]: string[]) {
   switch (cmd) {
     case 'init': {
       expectArgs(0, 'yes');
-      console.log(banner);
-      const grant = await setup(!!values.yes);
-      console.log('Sideband initialized.');
-      describe(grant.feed, grant);
-      console.log(
-        'Move .sideband/secret to secure offline storage. Back up .sideband/ privately; never deploy it.',
-      );
-      console.log('Ready to broadcast! Add a post, then run bunx sideband-fm broadcast.');
+      const ui = values.yes ? undefined : await prompts();
+      if (ui) ui.intro(banner);
+      else console.log(banner);
+      const grant = await setup(ui);
+      const safety =
+        'Move .sideband/secret to secure offline storage. Back up .sideband/ privately; never deploy it.';
+      const next = 'Ready to broadcast! Add a post, then run bunx sideband-fm broadcast.';
+      if (ui) {
+        ui.note(
+          `Publisher root: ${grant.feed}\nPublishing key: ${grant.key}\nAuthorized until ${new Date(grant.expires).toISOString()}`,
+          'Station ready',
+        );
+        ui.log.warn(safety);
+        ui.outro(next);
+      } else {
+        console.log('Sideband initialized.');
+        describe(grant.feed, grant);
+        console.log(safety);
+        console.log(next);
+      }
       return;
     }
     case 'identity': {
@@ -79,23 +92,34 @@ async function run([cmd, ...args]: string[]) {
     }
     case 'broadcast':
       expectArgs();
-      return publishProject();
+      return publishProject(await prompts());
     case 'rewind':
       expectArgs(1, 'diff');
-      return rewind(target, !!values.diff);
+      return rewind(target, !!values.diff, target ? undefined : await prompts());
     case 'doctor':
       expectArgs(1);
-      return doctor(target);
+      return doctor(target, await prompts());
     case 'verify':
       expectArgs(1, 'pin');
       return verifyFeed(target, values.pin);
     case 'tune':
       expectArgs(1, 'pin', 'unsigned', 'remove');
       if (Object.keys(values).length > 1) throw new Error('Choose only one tune option.');
-      return tune(target, values.pin, values.unsigned, values.remove);
+      return tune(
+        target,
+        values.pin,
+        values.unsigned,
+        values.remove,
+        target && !Object.keys(values).length ? await prompts() : undefined,
+      );
     case 'remix':
       expectArgs(0, 'minutes', 'topic', 'read');
-      return remix(Number(values.minutes ?? 10), values.topic ?? '', !!values.read);
+      return remix(
+        Number(values.minutes ?? 10),
+        values.topic ?? '',
+        !!values.read,
+        values.minutes === undefined && values.topic === undefined ? await prompts() : undefined,
+      );
     default:
       throw new Error('Unknown command. Run sideband-fm --help.');
   }
@@ -104,17 +128,22 @@ async function run([cmd, ...args]: string[]) {
 try {
   await run(process.argv.slice(2));
 } catch (error) {
-  const e = error as NodeJS.ErrnoException;
-  console.error(
-    line(
-      e.code === 'EEXIST'
-        ? 'Existing project or active build. Nothing was overwritten.'
-        : e.code === 'ENOENT'
-          ? `Missing file or directory: ${e.path ?? 'check project state and paths'}`
-          : error instanceof SyntaxError
-            ? 'Invalid JSON in Sideband state or feed.'
-            : e.message,
-    ),
-  );
-  process.exitCode = 1;
+  if (error instanceof PromptCancelled) {
+    (await prompts())?.cancel('Cancelled.');
+    process.exitCode = 130;
+  } else {
+    const e = error as NodeJS.ErrnoException;
+    console.error(
+      line(
+        e.code === 'EEXIST'
+          ? 'Existing project or active build. Nothing was overwritten.'
+          : e.code === 'ENOENT'
+            ? `Missing file or directory: ${e.path ?? 'check project state and paths'}`
+            : error instanceof SyntaxError
+              ? 'Invalid JSON in Sideband state or feed.'
+              : e.message,
+      ),
+    );
+    process.exitCode = 1;
+  }
 }

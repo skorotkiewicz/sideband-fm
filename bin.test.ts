@@ -182,3 +182,68 @@ test('CLI reader: discover, pin, reject forks and rollbacks, refresh unsigned XM
     await clean();
   }
 }, 30000);
+
+// Exercise the real key handling, not just the non-TTY fallback used above.
+test.skipIf(process.platform === 'win32' || !Bun.Terminal)(
+  'Clack init: cancellation, keyboard selection and CI bypass',
+  async () => {
+    const { path, clean } = await temporaryCli();
+    async function init(steps: [string, string][], ci = 'false') {
+      let pending = '';
+      const child = Bun.spawn([process.execPath, join(import.meta.dir, 'bin.ts'), 'init'], {
+        cwd: path('.'),
+        env: { ...process.env, CI: ci, NO_COLOR: '1' },
+        terminal: {
+          cols: 110,
+          data(terminal, bytes) {
+            pending += Buffer.from(bytes).toString();
+            const step = steps[0];
+            if (step && pending.includes(step[0])) {
+              pending = '';
+              steps.shift();
+              terminal.write(step[1]);
+            }
+          },
+        },
+      });
+      const timer = setTimeout(() => child.kill('SIGKILL'), 5000);
+      try {
+        const status = await child.exited;
+        expect(steps).toHaveLength(0);
+        return status;
+      } finally {
+        clearTimeout(timer);
+        child.terminal?.close();
+      }
+    }
+    try {
+      expect(await init([['Station name', '\x03']])).toBe(130);
+      expect(await Bun.file(path('sideband.config.json')).exists()).toBe(false);
+      expect(await Bun.file(path('.sideband/secret')).exists()).toBe(false);
+      expect(
+        await init([
+          ['Station name', 'Night Radio\r'],
+          ['Website URL', '\r'],
+          ['Content source', '\x1b[B\r'],
+          ['XML file or feed URL', '\r'],
+          ['Output directory', '\r'],
+        ]),
+      ).toBe(0);
+      expect(await Bun.file(path('sideband.config.json')).json()).toEqual({
+        name: 'Night Radio',
+        source: './public/rss.xml',
+        output: './public/sideband',
+      });
+      await rm(path('.sideband'), { recursive: true });
+      await rm(path('sideband.config.json'));
+      expect(await init([], '1')).toBe(0);
+      expect(await Bun.file(path('sideband.config.json')).json()).toEqual({
+        source: './posts',
+        output: './public/sideband',
+      });
+    } finally {
+      await clean();
+    }
+  },
+  20000,
+);
