@@ -17,7 +17,7 @@
 
 Sideband FM is a signed alternative to RSS. Publish Markdown posts as three static files. Readers can pin your public key, verify each post, and **rewind an edit** to see exactly what changed. You can also follow RSS and Atom feeds, clearly labeled as unsigned.
 
-![Sideband web reader showing a Daily Mixtape, demo stations, one collected clue, and a saved Pixel Dispatch story with two revisions](docs/reader.webp)
+![Sideband web reader showing a Daily Mixtape, demo stations, one collected clue, and a saved Pixel Dispatch story with two revisions](https://raw.githubusercontent.com/skorotkiewicz/sideband-fm/main/docs/reader.webp)
 
 ## Quick start
 
@@ -51,6 +51,12 @@ mkdir posts
 printf '# First transmission\n\nHello from my station!\n' > posts/hello.md
 bunx sideband-fm broadcast
 bunx sideband-fm verify
+
+bunx dirjet -p 3001 ./public
+# Serving ./public
+# http://127.0.0.1:3001
+# add to sideband: `http://127.0.0.1:3001/sideband/feed.json` 
+#                  or simply: `127.0.0.1:3001`
 ```
 
 Edit `posts/hello.md` and run `broadcast` again. The edit becomes a signed revision. Run `bunx sideband-fm rewind hello.md --diff` to compare the two versions.
@@ -58,5 +64,12 @@ Edit `posts/hello.md` and run `broadcast` again. The edit becomes a signed revis
 **Keep `.sideband/` private.** Back it up, move `.sideband/secret` offline, and never commit or serve that directory.
 
 `broadcast` builds locally. Upload `feed.json`, `head.json`, and `events.json` from `public/sideband/` together. Share the URL of `feed.json` and publish your public root key through a trusted channel. Rebuild and redeploy before the signed checkpoint expires (at most seven days), even if nothing changed.
+
+### Feed discovery
+
+```html
+<link rel="alternate" type="application/vnd.sideband+json"
+      href="/sideband/feed.json">
+```
 
 See the [developer guide](https://github.com/skorotkiewicz/sideband-fm/blob/main/README-dev.md) for the TypeScript API, RSS and Atom imports, key rotation, and the Linux desktop reader.
