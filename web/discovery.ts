@@ -1,7 +1,7 @@
 import { Parser } from 'htmlparser2';
 import { readText } from '../read-text';
 import { MAX_XML, parseSyndication, type Syndication } from '../syndication';
-import { isManifest, readManifest, request, stationUrl, type Source } from './feed';
+import { FeedAccessError, isManifest, readManifest, request, stationUrl, type Source } from './feed';
 
 export type XmlSource = Omit<Syndication, 'entries'> & { url: string };
 export type XmlFeed = Syndication & { url: string };
@@ -59,22 +59,24 @@ function advertisedFeeds(page: URL, html: string) {
   return { signed, xml: [...links.values()] };
 }
 
-export async function readXml(raw: string): Promise<XmlFeed> {
+export async function readXml(raw: string, get = request): Promise<XmlFeed> {
   const page = stationUrl(raw);
-  const xml = await readText(await request(page), MAX_XML);
+  const xml = await readText(await get(page), MAX_XML);
   return { ...parseSyndication(xml, page.href), url: page.href };
 }
 
-export async function discoverFeed(raw: string): Promise<Source | XmlFeed> {
+export async function discoverFeed(raw: string, get = request): Promise<Source | XmlFeed> {
   const page = blogUrl(raw);
-  if (isManifest(page)) return readManifest(page.href);
-  if (/\.(xml|rss|atom)$/i.test(page.pathname)) return readXml(page.href);
+  if (isManifest(page)) return readManifest(page.href, get);
+  if (/\.(xml|rss|atom)$/i.test(page.pathname)) return readXml(page.href, get);
 
-  // Many feeds have no extension. A CORS-blocked homepage does not imply
-  // that the feed files are inaccessible.
-  const text = await request(page)
+  // Some feeds have no extension. Local previews expose feed files, not a homepage.
+  const text = await get(page)
     .then((r) => readText(r, MAX_XML))
-    .catch(() => '');
+    .catch((error) => {
+      if (error instanceof FeedAccessError) throw error;
+      return '';
+    });
   if (/<(?:rss|(?:atom:)?feed)(?:\s|>)/i.test(text.slice(0, 2048)) && !/<html\b/i.test(text.slice(0, 2048)))
     return { ...parseSyndication(text, page.href), url: page.href };
   const links = advertisedFeeds(page, text.slice(0, 512_000));
@@ -86,8 +88,9 @@ export async function discoverFeed(raw: string): Promise<Source | XmlFeed> {
   for (const path of paths) candidates.add(new URL(path, page).href);
   for (const url of candidates) {
     try {
-      return await readManifest(url);
-    } catch {
+      return await readManifest(url, get);
+    } catch (error) {
+      if (error instanceof FeedAccessError) throw error;
       // Missing path, inaccessible response, or not a Sideband manifest.
     }
   }
@@ -99,12 +102,11 @@ export async function discoverFeed(raw: string): Promise<Source | XmlFeed> {
   }
   for (const url of xml) {
     try {
-      return await readXml(url);
-    } catch {
+      return await readXml(url, get);
+    } catch (error) {
+      if (error instanceof FeedAccessError) throw error;
       // A feed is optional at each conventional path.
     }
   }
-  throw new Error(
-    'No Sideband feed found and no readable RSS or Atom feed. Check the URL and CORS settings.',
-  );
+  throw new Error('No Sideband feed found and no readable RSS or Atom feed. Check the URL.');
 }

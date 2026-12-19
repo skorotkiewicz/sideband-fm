@@ -95,7 +95,7 @@ test('discovers RSS and Atom, prefers Sideband and never silently falls back fro
     },
   });
   try {
-    const read = (path: string) => discoverFeed(new URL(path, server.url).href);
+    const read = (path: string) => discoverFeed(new URL(path, server.url).href, fetch);
     expect(await read('/rss.xml')).toMatchObject({ format: 'RSS' });
     expect(await read('/custom')).toMatchObject({ format: 'Atom' });
     expect(hits).toEqual(['/rss.xml', '/custom']);

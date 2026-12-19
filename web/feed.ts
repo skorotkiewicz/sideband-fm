@@ -53,24 +53,31 @@ export function integrityReason(error: unknown) {
     return 'The signature did not verify.';
 }
 
-// Keep the preview bridge limited to the public files already served by server.ts.
-export function request(url: URL) {
-  const local =
-    ['http://127.0.0.1:3001', 'http://localhost:3001'].includes(url.origin) &&
-    /^\/(public\/)?(sideband\/(feed|head|events)\.json|(rss|atom|feed)\.xml)$/.test(url.pathname) &&
-    !url.search;
-  return fetch(local ? `/local-blog${url.pathname}` : url.href, {
+// A blocked destination or unreachable server will not improve by probing more paths.
+export class FeedAccessError extends Error {}
+
+export async function request(url: URL) {
+  const response = await fetch('/api/fetch-feed', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: url.href }),
     credentials: 'omit',
     redirect: 'error',
-    referrerPolicy: 'no-referrer',
+    mode: 'same-origin',
     cache: 'no-store',
     signal: AbortSignal.timeout(10000),
   });
+  if (!response.ok) {
+    const message = (await response.text()).slice(0, 120) || 'Station unavailable';
+    if ([403, 502, 504].includes(response.status)) throw new FeedAccessError(message);
+    throw new Error(message);
+  }
+  return response;
 }
 
-export async function readManifest(raw: string): Promise<Source> {
+export async function readManifest(raw: string, get = request): Promise<Source> {
   const url = new URL(feedUrl(raw));
-  const feed = await json(await request(url));
+  const feed = await json(await get(url));
   if (
     typeof feed?.pin !== 'string' ||
     !/^[0-9a-f]{64}$/.test(feed.pin) ||

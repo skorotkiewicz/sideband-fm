@@ -103,7 +103,7 @@ await sideband({
       href="/sideband/feed.json"&gt;</code></pre>
         <p>Resolve relative links against the page’s base URL. Ignore other origins and embedded credentials. Try the advertised manifest first, then these paths in order:</p>
         <ol><li><code>/sideband/feed.json</code></li><li><code>/.well-known/sideband.json</code> — a complete manifest, not a redirect.</li><li><code>/public/sideband/feed.json</code> — loopback development only.</li></ol>
-        <p>A manifest path must end in <code>/feed.json</code> or be the well-known path above. Sideband’s link type and well-known path are project conventions. Serve JSON as UTF-8 over HTTPS. Allow the reader origin via CORS on each file and on HTML used for discovery.</p>
+        <p>A manifest path must end in <code>/feed.json</code> or be the well-known path above. Sideband’s link type and well-known path are project conventions. Serve JSON as UTF-8 over HTTPS. The local Sideband reader fetches feeds through its own Bun server, so it does not require CORS. For browser-only readers, allow their origin via CORS on each file and on HTML used for discovery.</p>
         <p>After confirmation, store the resolved manifest URL and root key. Sync never rediscovers the station, follows a redirect or falls back to unsigned content.</p>
       </section>
       <section id="manifest">

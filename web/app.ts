@@ -403,7 +403,7 @@ function stationManager() {
     } catch (error) {
       feedback.textContent =
         error instanceof TypeError
-          ? 'Cannot reach the feed. Check the URL and CORS settings.'
+          ? 'Cannot contact the local reader. Check that the Bun server is running.'
           : error instanceof Error && error.message.length < 120
             ? error.message
             : 'Feed verification failed.';

@@ -100,15 +100,18 @@ For automatic discovery, serve the feed at `/sideband/feed.json` or advertise a 
 
 The reader tries the advertised link first, then `/sideband/feed.json`, then `/.well-known/sideband.json` (a Sideband manifest with `head.json` and `events.json` beside it). For local development it also checks `/public/sideband/feed.json`. Direct manifest URLs skip discovery. Once a manifest is found, verification failures stop the lookup.
 
-- **Hosted blogs:** use HTTPS and allow the reader origin via CORS on all three JSON files. For HTML discovery, also enable CORS on the blog page. Use the final URL, not a redirect.
-- **Local testing:** enter `127.0.0.1:3001` or `localhost:3001`. The loopback preview supports the three public JSON files under `/public/sideband/` or `/sideband/` without CORS. Serve only the `public/` directory to keep the signing key private.
+The local reader sends feed URLs to `POST /api/fetch-feed` on its own loopback Bun server. Bun retrieves the content for discovery and sync; the browser parses it and checks Sideband signatures against the pinned root. No third-party relay or publisher CORS headers are needed.
+
+- **Hosted blogs:** use the final public HTTPS URL (port 443). The reader refuses credentials, redirects and private network destinations. Responses are limited to 2 MB after decompression.
+- **Local testing:** enter `127.0.0.1:3002` or `localhost:3001`. HTTP previews are restricted to `127.0.0.1` and `localhost` on ports `3001,3002` by default. Only the standard Sideband files and XML paths below are accessible, not the local homepage or arbitrary files. Serve only your blog’s `public/` directory to keep the signing key private.
+- **Other preview ports:** restart the reader with `SIDEBAND_PREVIEW_PORTS=3001,3002,4321 bun start`. This list replaces the defaults; set it to an empty string to disable local previews.
 
 ### Read RSS and Atom directly
 
 In **Stations → +**, enter a direct RSS or Atom URL, or a blog URL. Choose **Check feed → Subscribe**. No signing key or conversion is required. Blog discovery prefers Sideband, then checks same-origin RSS/Atom `<link rel="alternate">` tags and `/rss.xml`, `/atom.xml`, `/feed.xml`. A signed subscription never switches to XML on sync.
 
 - **Unsigned** articles support search, saves, mixtapes and read history. Edits return to Unread. Rewind, verification badges and bundle exports require Sideband signatures.
-- Hosted feeds must allow the reader origin via CORS. For a local server without CORS, the port 3001 preview also accepts `rss.xml`, `atom.xml` and `feed.xml` at `/` or `/public/`.
+- Local previews accept `rss.xml`, `atom.xml` and `feed.xml` at `/` or `/public/`.
 - XML input: UTF-8, up to 2 MB and 500 distinct entries. The reader retains up to 500 articles per XML station, subject to browser storage. HTML becomes plain text. Titles, summaries and bodies are clipped to 200, 400 and 12,000 characters respectively, including any import credit. Embedded media is not fetched. Use **Open original** for the full article.
 
 ## Run the demo from source
