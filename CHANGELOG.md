@@ -1,5 +1,9 @@
 # Sideband changelog
 
+## 0.3.1
+
+- Ship the developer guide as the npm README. No API or protocol changes.
+
 ## 0.3.0 — Automatic Transmission
 
 - Added `automate` to generate a GitHub Actions publisher for Pages or a site artifact, with a choice of branch and daily heartbeat.
