@@ -65,6 +65,10 @@ Edit `posts/hello.md` and run `broadcast` again. The edit becomes a signed revis
 
 `broadcast` builds locally. Upload `feed.json`, `head.json`, and `events.json` from `public/sideband/` together. Share the URL of `feed.json` and publish your public root key through a trusted channel. Rebuild and redeploy before the signed checkpoint expires (at most seven days), even if nothing changed.
 
+### Publish with GitHub Actions
+
+Run `bunx sideband-fm automate` in a blog with an existing Sideband identity. Follow the [one-time setup](README-dev.md#git-native-publishing) to protect the delegated signer and seed encrypted history. Push a post to publish it; the daily check renews the signed checkpoint between posts. Choose **GitHub Pages** for a static `public/` site or **artifact** for an existing deployment pipeline. The root key stays offline.
+
 ### Feed discovery
 
 ```html

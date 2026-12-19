@@ -59,10 +59,14 @@ async function readRoot(path: string) {
   return createIdentity(decodeSecret(await readFile(path, 'utf8')));
 }
 
+export function delegatedSigner(json: string) {
+  const saved = JSON.parse(json);
+  return useSigner(decodeSecret(saved.secret), saved.grant);
+}
+
 export async function activeSigner() {
   try {
-    const saved = JSON.parse(await readFile(signerPath, 'utf8'));
-    return useSigner(decodeSecret(saved.secret), saved.grant);
+    return delegatedSigner(await readFile(signerPath, 'utf8'));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     // Legacy projects keep signing as before until explicitly rotated.

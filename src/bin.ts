@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { automate, ciBroadcast, restore } from './cli/automate.js';
 import { parseArgs } from 'node:util';
 import { activeSigner, rotate } from './publisher/state.js';
 import type { Grant } from './core/protocol.js';
@@ -20,6 +21,9 @@ Usage: bunx sideband-fm COMMAND
 
   init [--yes]                 Set up an identity and sideband.config.json
   broadcast                    Build the signed feed locally
+  automate [--yes] [--branch NAME] [--deploy pages|artifact] [--no-heartbeat]
+                               Generate GitHub Actions publishing and private seed
+  automate --restore           Restore fetched origin/sideband-state for rotation
   identity                     Show public keys and signer expiry
   rotate [--root FILE]         Stage a new signing key
   doctor [URL]                 Check private state, output and optional deployment
@@ -37,6 +41,11 @@ async function run([cmd, ...args]: string[]) {
     allowPositionals: true,
     options: {
       yes: { type: 'boolean', short: 'y' },
+      branch: { type: 'string' },
+      deploy: { type: 'string' },
+      'no-heartbeat': { type: 'boolean' },
+      restore: { type: 'boolean' },
+      ci: { type: 'boolean' },
       diff: { type: 'boolean' },
       root: { type: 'string' },
       pin: { type: 'string' },
@@ -90,7 +99,26 @@ async function run([cmd, ...args]: string[]) {
       describe(grant.feed, grant);
       return console.log('New signing key staged. Rebuild and deploy the feed to publish the rotation.');
     }
+    case 'automate':
+      if (values.restore) {
+        expectArgs(0, 'restore');
+        return restore();
+      }
+      expectArgs(0, 'yes', 'branch', 'deploy', 'no-heartbeat');
+      return automate(
+        {
+          branch: values.branch,
+          deploy: values.deploy,
+          heartbeat: values['no-heartbeat'] ? false : undefined,
+        },
+        values.yes ? undefined : await prompts(),
+      );
     case 'broadcast':
+      if (values.ci) {
+        expectArgs(0, 'ci', 'pin');
+        if (!values.pin) throw new Error('CI publishing requires --pin ROOT.');
+        return ciBroadcast(values.pin);
+      }
       expectArgs();
       return publishProject(await prompts());
     case 'rewind':

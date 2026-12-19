@@ -2,7 +2,7 @@
 
 A Bun + TypeScript feed library and a local reader for signed, append-only publications. The demo has seven fictional stations, twelve original stories and no external content requests until you look up a blog or feed.
 
-## 0.2.0 · Command the Airwaves
+## 0.3.0 · Automatic Transmission
 
 Publish from your terminal without writing TypeScript. In a **new project outside the public web root**, accept the Markdown defaults for this example:
 
@@ -38,12 +38,65 @@ Back up `.sideband/` privately and move `.sideband/secret` offline. Never serve 
 
 | `bunx sideband-fm …` | Action |
 | --- | --- |
+| `automate` | Generate a GitHub Actions publisher, encrypted seed and private state key. |
+| `automate --restore` | Check and restore a freshly fetched `origin/sideband-state` before key rotation. |
 | `broadcast` | Sign changes, count new/edited/unchanged posts and current clues, refresh the head. |
 | `identity` / `rotate [--root FILE]` | Inspect public keys or stage a rotation for the next build. |
 | `rewind` | List the private, verified publication history. |
 | `rewind hello.md --diff` | Compare consecutive edits. Use `rewind 1` for the post originally published at event #1. |
 | `doctor [URL]` | Check identity, signer, key permissions (POSIX), private history and current output. Optionally compare the deployed checkpoint. |
 | `verify [URL] [--pin ROOT]` | Verify a complete signed feed and head without subscribing. With no URL, check the configured local output. |
+
+### Git-native publishing
+
+Run `bunx sideband-fm automate` **in your blog**, after `init`. For an existing feed, use the original `.sideband/` with the latest verified `history.json`, not a fresh identity. The generator does not contact GitHub, commit, push or upload secrets. It refuses to overwrite a workflow, seed or state key. The generated job installs the exact CLI release that generated it, so that version must be on npm.
+
+```sh
+bunx sideband-fm automate --yes                    # main, GitHub Pages, daily check
+# Or adapt to an existing deployment pipeline:
+bunx sideband-fm automate --branch main --deploy artifact --no-heartbeat
+```
+
+Choose **one** setup. Use a local Markdown directory or local RSS/Atom file in the repo and `output: "./public/sideband"`. Commit the source, config and any ready-to-serve website files under `public/`. The workflow never runs blog build scripts. It uploads **all of `public/`**, not a single feed: use `--deploy artifact` to download `sideband-site` in an existing deployment job instead of replacing a Pages site. Keep secrets and drafts out of `public/`. Symlinks in the source path or public tree are refused.
+
+#### One-time handoff
+
+1. Start with a GitHub repository that already has a protected default branch. For daily scheduling, use that branch as the publishing branch. Protect changes to the workflow and publication sources. Create a GitHub environment named `sideband-publisher`, restrict deployments to the publishing branch, and set the two **environment** secrets below with [GitHub CLI](https://cli.github.com/). Anyone able to change a trusted workflow can use its secrets. Do not grant access to PRs or arbitrary branches.
+
+   ```sh
+   gh secret set SIDEBAND_SIGNER --env sideband-publisher < .sideband/signer.json
+   gh secret set SIDEBAND_STATE_KEY --env sideband-publisher < .sideband/state.key
+   ```
+
+2. Back up `.sideband/` privately. Keep `.sideband/secret` offline. Seed a **separate, parentless branch** once, from the blog root. The commands below stage only `history.enc` in an isolated Git directory. Never force-push or recreate an existing state branch.
+
+   ```sh
+   git -C .sideband/seed init -b sideband-state
+   git -C .sideband/seed add -- history.enc
+   git -C .sideband/seed commit -m 'Initialize Sideband checkpoint'
+   git -C .sideband/seed push "$(git remote get-url origin)" HEAD:refs/heads/sideband-state
+   ```
+
+3. **Block deletion and force pushes on `sideband-state`**, including administrator bypass where possible. Allow the publisher workflow to push ordinary fast-forward commits (`contents: write`). For Pages, select **Settings → Pages → Source → GitHub Actions**. Review and push `.github/workflows/sideband.yml`, `sideband.config.json`, your posts and public assets. Never add `.sideband/` to the blog commit.
+
+CI is now the sole publisher. Push edits as usual. The job checks out the latest publishing branch, opens the AES-256-GCM encrypted history with its separate state key, verifies the signed events against the pinned root, and signs only new posts, edits or a staged rotation. It verifies all three public files before saving state. No root key, delegated key or plaintext filename map is committed to the state branch. The signing step receives the delegated key in memory. Keep the state key stable across signer rotations.
+
+Jobs are serialized. A stale writer cannot replace a newer checkpoint: the push requires the exact previous commit. An old ciphertext copied into a new commit fails authentication because each snapshot is bound to the publisher and its parent commit. **The protected branch tip is the trust anchor.** A fresh runner cannot detect an administrator rewinding the entire branch to an older valid commit. Keep independent backups. Do not run `broadcast` locally on this identity while CI is active.
+
+The scheduled check runs daily at 04:17 UTC and refreshes a head with three days or less remaining without creating fake posts. Unchanged scheduled runs skip deployment. Pushes and manual runs can redeploy unchanged output. If deployment fails after the checkpoint was saved, rerun manually; **do not revert state**. GitHub may delay schedules or disable them on inactive repositories. Monitor Actions and the public head expiry. If a key or checkpoint is missing, restore a verified backup, never initialize CI from scratch.
+
+#### Renew the delegated signer
+
+Actions warns when the 90-day grant has 14 days or less left. Pause automatic runs and wait for any active run to finish. On the trusted author machine, fetch the state branch and restore its verified history before authorizing a replacement:
+
+```sh
+git fetch origin refs/heads/sideband-state:refs/remotes/origin/sideband-state
+bunx sideband-fm automate --restore
+bunx sideband-fm rotate --root /offline/sideband-root
+gh secret set SIDEBAND_SIGNER --env sideband-publisher < .sideband/signer.json
+```
+
+Back up the new signer, re-enable the workflow and run it manually. The next publication records the rotation. `--restore` refuses a shorter or conflicting local prefix; it never replaces the local keys.
 
 ### Read from the terminal
 

@@ -1,5 +1,11 @@
 # Sideband changelog
 
+## 0.3.0 — Automatic Transmission
+
+- Added `automate` to generate a GitHub Actions publisher for Pages or a site artifact, with a choice of branch and daily heartbeat.
+- Added encrypted Git checkpoints, verified restoration for offline signer rotation, guarded state updates before deployment and 14-day signer expiry warnings.
+- Existing local publishing commands and Wire v1 remain unchanged. Automation is opt-in. See [Git-native publishing](README-dev.md#git-native-publishing) before enabling it.
+
 ## 0.2.0 — Command the Airwaves
 
 - Added a guided `init`, `init --yes` for automation, and `broadcast` for config-based local builds without a TypeScript script.

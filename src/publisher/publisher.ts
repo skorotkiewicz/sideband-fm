@@ -7,7 +7,16 @@ import { join, normalize } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { clip, entryStory, fingerprint, MAX_XML, parseSyndication } from '../core/syndication.js';
 import { readText } from '../network/read-text.js';
-import { MAX_COVER_BYTES, publish, replay, signHead, type Story } from '../core/protocol.js';
+import {
+  MAX_COVER_BYTES,
+  publish,
+  replay,
+  signHead,
+  type FeedEvent,
+  type Head,
+  type Identity,
+  type Story,
+} from '../core/protocol.js';
 
 export type SidebandOptions = {
   source: string;
@@ -157,59 +166,79 @@ export async function sideband(options: SidebandOptions) {
 }
 
 // Collect the CLI report inside the build lock. The public API still returns a Head.
-export async function broadcast({ source, output, name, url }: SidebandOptions) {
+export async function broadcast(options: SidebandOptions) {
   return withLock(async () => {
     const key = await activeSigner();
-    const { log, files } = await history(key.pin);
-    const canSign = () => {
-      if (key.grant && (Date.now() < key.grant.issued || Date.now() >= key.grant.expires))
-        throw new Error('Signing key is not current. Check the clock or run sideband-fm rotate.');
-    };
-    canSign();
-    if (pendingRotation(key, log)) log.push(publish(key, log.at(-1), { type: 'rotate' }));
-    const { posts } = replay(log);
-    const input = await inputs(source, url);
-    if ('name' in input) name ??= input.name;
-    const counts = { added: 0, amended: 0, unchanged: 0, clues: 0 };
-    for (const { file, read } of input.posts) {
-      const story = await read();
-      if (story.clue) counts.clues++;
-      const target = files.get(file);
-      if (target === undefined) {
-        log.push(publish(key, log.at(-1), { type: 'post', story }));
-        files.set(file, log.length);
-        counts.added++;
-      } else {
-        const previous = posts.get(target)?.story;
-        if (isDeepStrictEqual(previous, story)) {
-          counts.unchanged++;
-          continue;
-        }
-        counts.amended++;
-        log.push(publish(key, log.at(-1), { type: 'amend', target, story }));
-      }
-    }
-    if (!log.length) throw new Error('No posts found');
-    if (Buffer.byteLength(JSON.stringify(log)) > 2_000_000) {
-      throw new Error(
-        'Feed exceeds the current reader limit of 2 MB. Reduce the cover size before publishing.',
-      );
-    }
-    canSign();
-    const profile =
-      key.grant && name?.trim() ? { name: clip(name.trim(), 80), ...(url && { url }) } : undefined;
-    const head = signHead(key, log.at(-1)!, Date.now() + 7 * 86400_000, profile);
-    await mkdir(output, { recursive: true });
-    await writeJSON('.sideband/history.json', { head, log, files: [...files] });
-    await writeJSON(join(output, 'events.json'), log);
-    await writeJSON(join(output, 'head.json'), head);
-    await writeJSON(join(output, 'feed.json'), {
-      name,
-      url,
-      pin: key.pin,
-      head: 'head.json',
-      events: 'events.json',
-    });
-    return { head, counts };
+    const result = await prepareBroadcast(options, key, await history(key.pin));
+    await mkdir(options.output, { recursive: true });
+    await writeJSON('.sideband/history.json', result.snapshot);
+    await writeFeed(options.output, result);
+    return { head: result.snapshot.head, counts: result.counts };
   });
+}
+
+// CI supplies an authenticated snapshot and a delegated identity in memory.
+// Local builds use the same event generation inside the existing file lock.
+export async function prepareBroadcast(
+  { source, name, url }: SidebandOptions,
+  key: Identity,
+  { log, files, head: previous }: { log: FeedEvent[]; files: Map<string, number>; head?: Head },
+) {
+  const canSign = () => {
+    if (key.grant && (Date.now() < key.grant.issued || Date.now() >= key.grant.expires))
+      throw new Error('Signing key is not current. Check the clock or run sideband-fm rotate.');
+  };
+  canSign();
+  if (pendingRotation(key, log)) log.push(publish(key, log.at(-1), { type: 'rotate' }));
+  const { posts } = replay(log);
+  const input = await inputs(source, url);
+  if ('name' in input) name ??= input.name;
+  const counts = { added: 0, amended: 0, unchanged: 0, clues: 0 };
+  for (const { file, read } of input.posts) {
+    const story = await read();
+    if (story.clue) counts.clues++;
+    const target = files.get(file);
+    if (target === undefined) {
+      log.push(publish(key, log.at(-1), { type: 'post', story }));
+      files.set(file, log.length);
+      counts.added++;
+    } else {
+      const published = posts.get(target)?.story;
+      if (isDeepStrictEqual(published, story)) {
+        counts.unchanged++;
+        continue;
+      }
+      counts.amended++;
+      log.push(publish(key, log.at(-1), { type: 'amend', target, story }));
+    }
+  }
+  if (!log.length) throw new Error('No posts found');
+  if (Buffer.byteLength(JSON.stringify(log)) > 2_000_000) {
+    throw new Error(
+      'Feed exceeds the current reader limit of 2 MB. Reduce the cover size before publishing.',
+    );
+  }
+  canSign();
+  const profile =
+    key.grant && name?.trim() ? { name: clip(name.trim(), 80), ...(url && { url }) } : undefined;
+  // A scheduled build can reuse a verified head until the three-day refresh
+  // window. A near-expiry grant may cap both heads at the same instant.
+  const expires = Math.min(Date.now() + 7 * 86400_000, key.grant?.expires ?? Infinity);
+  const reuse =
+    previous &&
+    previous.seq === log.length &&
+    isDeepStrictEqual(previous.profile, profile) &&
+    (previous.expires > Date.now() + 3 * 86400_000 || previous.expires === expires);
+  const head = reuse ? previous : signHead(key, log.at(-1)!, expires, profile);
+  return {
+    snapshot: { head, log, files: [...files] },
+    manifest: { name, url, pin: key.pin, head: 'head.json', events: 'events.json' },
+    counts,
+  };
+}
+
+export async function writeFeed(output: string, result: Awaited<ReturnType<typeof prepareBroadcast>>) {
+  await writeJSON(join(output, 'events.json'), result.snapshot.log);
+  await writeJSON(join(output, 'head.json'), result.snapshot.head);
+  await writeJSON(join(output, 'feed.json'), result.manifest);
 }
