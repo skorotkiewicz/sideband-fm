@@ -1,12 +1,12 @@
-import { transport } from './transport';
-import { splitClue, type ClueDetails } from '../clue';
-import { replay, sync, type FeedEvent, type Story } from '../index';
-import { stations as demos } from '../stations';
+import { transport } from '../src/reader/transport';
+import { splitClue, type ClueDetails } from '../src/core/clue';
+import { replay, sync, type FeedEvent, type Story } from '../src/core/protocol';
+import { stations as demos } from '../src/demo/stations';
 import { coverFor } from './rewind';
-import { discoverFeed, readXml, type XmlSource, type XmlFeed } from './discovery';
-import { articleLink, entryStory } from '../syndication';
+import { discoverFeed, readXml, type XmlSource, type XmlFeed } from '../src/reader/discovery';
+import { articleLink, entryStory } from '../src/core/syndication';
 import { cachedEntries, mergeEntries, type CachedEntry } from './unsigned';
-import { integrityReason, json, loadFeed, type Snapshot, type Source } from './feed';
+import { integrityReason, json, loadFeed, type Snapshot, type Source } from '../src/reader/feed';
 
 export type Signal = Story & {
   cover?: string;

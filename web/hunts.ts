@@ -1,5 +1,5 @@
-import { stations as demos } from '../stations';
-import { splitClue } from '../clue';
+import { stations as demos } from '../src/demo/stations';
+import { splitClue } from '../src/core/clue';
 import type { Signal } from './store';
 
 export type Hunt = {

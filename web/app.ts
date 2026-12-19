@@ -42,10 +42,10 @@ import {
   ShieldAlert,
   Trash2,
 } from 'lucide';
-import { splitClue } from '../clue';
-import { transport } from './transport';
-import { feedUrl } from './feed';
-import { bundle, openBundle } from '../bundle';
+import { splitClue } from '../src/core/clue';
+import { transport } from '../src/reader/transport';
+import { feedUrl } from '../src/reader/feed';
+import { bundle, openBundle } from '../src/core/bundle';
 import {
   integrityWarnings,
   pinnedStation,
@@ -60,7 +60,7 @@ import {
   type Signal,
 } from './store';
 import { frequencies, huntId, type Hunt } from './hunts';
-import { mixtape } from './mix';
+import { mixtape } from '../src/reader/mix';
 import { esc, hasUpdate, mountRewind, proofDetails } from './rewind';
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;

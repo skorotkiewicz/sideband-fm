@@ -1,7 +1,7 @@
-import { splitClue } from '../clue';
+import { splitClue } from '../src/core/clue';
 import { diffWordsWithSpace } from 'diff';
-import { hash, type FeedEvent, type Story } from '../index';
-import { stations as demos } from '../stations';
+import { hash, type FeedEvent, type Story } from '../src/core/protocol';
+import { stations as demos } from '../src/demo/stations';
 import type { Signal } from './store';
 
 export const esc = (s: string) =>

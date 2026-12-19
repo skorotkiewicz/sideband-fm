@@ -1,4 +1,4 @@
-import { stations as demos } from '../stations';
+import { stations as demos } from '../src/demo/stations';
 
 // Persist one JSON record per library setting or feed snapshot. The reader
 // verifies signed logs and validates XML entries after loading, as on the web.

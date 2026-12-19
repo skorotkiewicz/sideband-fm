@@ -223,6 +223,14 @@ In **Stations → +**, enter a direct RSS or Atom URL, or a blog URL. Choose **C
 - Local previews accept `rss.xml`, `atom.xml` and `feed.xml` at `/` or `/public/`.
 - XML input: UTF-8, up to 2 MB and 500 distinct entries. The reader retains up to 500 articles per XML station, subject to available storage. HTML becomes plain text. Titles, summaries and bodies are clipped to 200, 400 and 12,000 characters respectively, including any import credit. Embedded media is not fetched. Use **Open original** for the full article.
 
+## Source layout
+
+- `src/main.ts` and `src/bin.ts` are the library and CLI entry points. `bun run build` compiles both into `dist/` for npm.
+- `src/core/` contains the protocol, bundles, clues and XML parsing. `src/publisher/` handles publishing and private state.
+- `src/cli/` implements commands. `src/reader/` shares feed discovery, loading and mixtapes across readers. `src/network/` contains the browser proxy’s fetch policy and bounded response reader.
+- `web/` is the reader UI, served by `server/` or embedded by `src-tauri/`. Demo stations live in `src/demo/`.
+- `scripts/` builds reader assets, `tests/` holds the TypeScript tests, and `docs/` is the standalone documentation site.
+
 ## Run the demo from source
 
 ```sh

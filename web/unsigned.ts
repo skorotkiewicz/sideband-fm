@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Entry } from '../syndication';
+import type { Entry } from '../src/core/syndication';
 
 // A revision here is just a local unread marker, not a signed event or proof.
 export type CachedEntry = Entry & { revision: number };

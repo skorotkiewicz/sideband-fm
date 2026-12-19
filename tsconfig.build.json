@@ -4,11 +4,11 @@
     "noEmit": false,
     "allowImportingTsExtensions": false,
     "declaration": true,
-    "rootDir": ".",
+    "rootDir": "src",
     "outDir": "./dist",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "target": "ES2023"
   },
-  "include": ["main.ts", "bin.ts"]
+  "include": ["src/main.ts", "src/bin.ts"]
 }

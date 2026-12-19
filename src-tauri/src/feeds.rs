@@ -13,7 +13,7 @@ const MAX_BYTES: usize = 2_000_000;
 const MAX_REDIRECTS: usize = 5;
 const DEADLINE: Duration = Duration::from_secs(9);
 
-// Keep these in sync with feed-fetch.ts: no LAN, special use, translation,
+// Keep these in sync with src/network/feed-fetch.ts: no LAN, special use, translation,
 // documentation or cloud metadata addresses. IPv6 is global unicast only.
 static RESERVED: LazyLock<Vec<IpNet>> = LazyLock::new(|| {
     [

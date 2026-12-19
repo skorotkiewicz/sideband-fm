@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openLibrary } from './sqlite';
-import { transport } from './transport';
+import { transport } from '../src/reader/transport';
 
 transport.showDemos = false;
 transport.fetchFeed = async (url) => {
