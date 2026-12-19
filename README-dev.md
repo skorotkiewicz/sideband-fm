@@ -171,7 +171,7 @@ Only configure trusted source locations, never visitor-submitted URLs. Network i
 
 ## Reader
 
-### Sideband Desktop · 0.1.0 (Linux prototype)
+### Sideband Desktop · 0.1.0
 
 The Tauri v2 app embeds the same `web/` reader without the sample stations. No Bun server is needed. Enter a blog or feed URL on the welcome screen, click **Add station**, and review the publisher key or unsigned notice before subscribing. Removing the last station brings back the welcome screen. Existing desktop libraries keep their own stations, pins and reading history; only demo entries are retired. Discovery and sync use native HTTP; signatures, pinning and Rewind still run in the shared reader. Desktop uses SQLite for subscriptions, pinned keys, cached feeds and revisions, reading history, bookmarks, clue progress and mixtape settings. The browser reader and CLI keep their own libraries.
 
@@ -179,13 +179,17 @@ The Tauri v2 app embeds the same `web/` reader without the sample stations. No B
 
 On Linux, the database is `${XDG_DATA_HOME:-$HOME/.local/share}/org.sekor.sideband/reader.sqlite3`. Close Desktop before making a backup. This is a private local file, not an encrypted vault.
 
-To build from source, install Bun, stable Rust/Cargo and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux) (including GTK 3, WebKitGTK 4.1, OpenSSL and SQLite 3.38+ with JSON support). From the repository root:
+The [Sideband Desktop release workflow](.github/workflows/desktop-not.yml) builds Linux x64 and ARM64 AppImages, a universal macOS DMG (Apple Silicon and Intel), and a Windows x64 NSIS installer. Run it manually in GitHub Actions for downloadable artifacts **without publishing**. The Mac app is ad-hoc signed but not notarized; the Windows installer is unsigned.
+
+To publish, push a `desktop-v` tag matching the version in `src-tauri/tauri.conf.json` (for example, `desktop-v0.1.0`). Once all four builds pass, the workflow creates a GitHub Release with the installers and `SHA256SUMS`. Library tags such as `v0.2.0` do not trigger it.
+
+To build from source, install Bun, stable Rust/Cargo, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS. SQLite is bundled; no separate SQLite install is needed. From the repository root:
 
 ```sh
 bun install
 bun run desktop:dev                 # builds the assets, then launches Sideband
-bun run desktop:build --no-bundle   # src-tauri/target/release/sideband-desktop
-bun run desktop:build               # also package a Linux AppImage where supported
+bun run desktop:build --no-bundle   # build the release executable only
+bun run desktop:build               # package an AppImage, DMG, or NSIS installer
 ```
 
 Restart `desktop:dev` after changing the web assets. The standalone executable requires the system webview libraries, not Bun or Rust. AppImage tooling may download extra dependencies at build time. For a smaller build footprint, set `CARGO_BUILD_JOBS=1`. To test the native transport independently, run `bun run desktop:assets` then `cargo test --manifest-path src-tauri/Cargo.toml`.
