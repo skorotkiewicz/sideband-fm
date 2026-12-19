@@ -1,14 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { PreviewPaused } from './feed';
 import { openLibrary } from './sqlite';
 import { transport } from './transport';
 
 transport.showDemos = false;
 transport.fetchFeed = async (url) => {
-  const reply = await invoke<{ status: number; body: string }>('fetch_feed', { url: url.href });
-  if (reply.status === 403 && url.protocol === 'http:') throw new PreviewPaused(reply.body);
-  return new Response(reply.body, { status: reply.status });
+  const reply = await invoke<{ status: number; body: string; finalUrl?: string }>('fetch_feed', {
+    url: url.href,
+  });
+  return Object.assign(new Response(reply.body, { status: reply.status }), { finalUrl: reply.finalUrl });
 };
 
 function storageError(error: unknown) {

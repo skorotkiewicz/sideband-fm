@@ -61,24 +61,30 @@ function advertisedFeeds(page: URL, html: string) {
 
 export async function readXml(raw: string, get = request): Promise<XmlFeed> {
   const page = stationUrl(raw);
-  const xml = await readText(await get(page), MAX_XML);
-  return { ...parseSyndication(xml, page.href), url: page.href };
+  const response = await get(page);
+  const xml = await readText(response, MAX_XML);
+  return { ...parseSyndication(xml, response.finalUrl ?? page.href), url: page.href };
 }
 
 export async function discoverFeed(raw: string, get = request): Promise<Source | XmlFeed> {
-  const page = blogUrl(raw);
+  let page = blogUrl(raw);
   if (isManifest(page)) return readManifest(page.href, get);
   if (/\.(xml|rss|atom)$/i.test(page.pathname)) return readXml(page.href, get);
 
   // Some feeds have no extension. Local previews expose feed files, not a homepage.
+  const requested = page.href;
   const text = await get(page)
-    .then((r) => readText(r, MAX_XML))
+    .then((r) => {
+      if (r.finalUrl) page = stationUrl(r.finalUrl);
+      return readText(r, MAX_XML);
+    })
     .catch((error) => {
       if (error instanceof FeedAccessError) throw error;
       return '';
     });
   if (/<(?:rss|(?:atom:)?feed)(?:\s|>)/i.test(text.slice(0, 2048)) && !/<html\b/i.test(text.slice(0, 2048)))
-    return { ...parseSyndication(text, page.href), url: page.href };
+    return { ...parseSyndication(text, page.href), url: requested };
+  if (isManifest(page)) return readManifest(page.href, get);
   const links = advertisedFeeds(page, text.slice(0, 512_000));
   const local = ['localhost', '127.0.0.1'].includes(page.hostname);
   const paths = ['/sideband/feed.json', '/.well-known/sideband.json'];

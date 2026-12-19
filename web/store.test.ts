@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { transport } from './transport';
 import { stations as demos } from '../stations';
 import { createIdentity, publish, signHead } from '../index';
 
@@ -61,6 +62,32 @@ test('removing a station forgets only its cache, pin and article IDs, without sh
     expect(store.integrityWarnings.has(first)).toBe(false);
     expect(store.signals()).toEqual([]);
     expect(() => store.removeStation(first, cleaned)).toThrow('Only added');
+
+    const original = { ...transport };
+    try {
+      transport.showDemos = false;
+      const local = 'http://localhost:4321/sideband/feed.json';
+      const calls: string[] = [];
+      const head = signHead(key, post);
+      transport.fetchFeed = async (url) => {
+        calls.push(url.href);
+        if (url.href === local) return Response.json({ ...signed, head: 'head.json', events: 'events.json' });
+        if (url.pathname.endsWith('/head.json')) return Response.json(head);
+        return Response.json([post]);
+      };
+      const station = (await store.preview(local)).subscribe();
+      expect(store.stationSource(station)?.url).toBe(local);
+      calls.length = 0;
+      await store.refresh([station]);
+      expect(calls).toEqual([local, new URL('head.json', local).href]);
+      store.removeStation(station, { ...cleaned, following: [station] });
+      calls.length = 0;
+      await store.refresh([station]);
+      expect(calls).toEqual([]);
+      expect(data.has(key.pin)).toBe(false);
+    } finally {
+      Object.assign(transport, original);
+    }
   } finally {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');

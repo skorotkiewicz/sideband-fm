@@ -6,7 +6,7 @@ import { coverFor } from './rewind';
 import { discoverFeed, readXml, type XmlSource, type XmlFeed } from './discovery';
 import { articleLink, entryStory } from '../syndication';
 import { cachedEntries, mergeEntries, type CachedEntry } from './unsigned';
-import { integrityReason, json, loadFeed, PreviewPaused, type Snapshot, type Source } from './feed';
+import { integrityReason, json, loadFeed, type Snapshot, type Source } from './feed';
 
 export type Signal = Story & {
   cover?: string;
@@ -202,10 +202,8 @@ export async function refresh(following: number[]) {
     jobs.push(refreshStation(station, source));
   }
   const results = await Promise.allSettled(jobs);
-  const failures = results.filter((r) => r.status === 'rejected');
-  // Paused local previews must never mask a real failure on another station.
-  if (failures.length)
-    throw (failures.find((r) => !(r.reason instanceof PreviewPaused)) ?? failures[0]!).reason;
+  const failure = results.find((r) => r.status === 'rejected');
+  if (failure) throw failure.reason;
   return results.reduce((sum, r) => sum + (r.status === 'fulfilled' ? r.value : 0), 0);
 }
 

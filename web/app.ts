@@ -44,7 +44,7 @@ import {
 } from 'lucide';
 import { splitClue } from '../clue';
 import { transport } from './transport';
-import { feedUrl, PreviewPaused } from './feed';
+import { feedUrl } from './feed';
 import { bundle, openBundle } from '../bundle';
 import {
   integrityWarnings,
@@ -703,14 +703,9 @@ async function update(initial = false) {
     status = 'Synced';
     if (!initial) toast(n ? `${n} station update${n === 1 ? '' : 's'}` : 'All stations up to date');
   } catch (e) {
-    if (e instanceof PreviewPaused) {
-      status = 'Preview paused';
-      if (!initial) toast(e.message);
-    } else {
-      status = e instanceof TypeError ? 'Offline' : 'Sync failed';
-      toast(status === 'Offline' ? 'Offline · showing cached signals' : 'Sync failed · kept cached signals');
-      console.error(e);
-    }
+    status = e instanceof TypeError ? 'Offline' : 'Sync failed';
+    toast(status === 'Offline' ? 'Offline · showing cached signals' : 'Sync failed · kept cached signals');
+    console.error(e);
   } finally {
     syncing = false;
     syncStatus();

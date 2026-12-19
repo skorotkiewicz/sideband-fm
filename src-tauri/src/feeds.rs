@@ -10,6 +10,7 @@ use std::{
 use tokio::{net::lookup_host, time::timeout};
 
 const MAX_BYTES: usize = 2_000_000;
+const MAX_REDIRECTS: usize = 5;
 const DEADLINE: Duration = Duration::from_secs(9);
 
 // Keep these in sync with feed-fetch.ts: no LAN, special use, translation,
@@ -66,35 +67,19 @@ fn preview_file(path: &str) -> bool {
     )
 }
 
-fn preview_ports(value: &str) -> Result<Vec<u16>, Reply> {
-    value
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| {
-            s.parse::<u16>()
-                .ok()
-                .filter(|n| *n >= 1024 && s.bytes().all(|c| c.is_ascii_digit()))
-                .ok_or_else(|| {
-                    reply(
-                        403,
-                        "SIDEBAND_PREVIEW_PORTS must list ports between 1024 and 65535.",
-                    )
-                })
-        })
-        .collect()
-}
-
 #[derive(Debug, Serialize)]
 pub struct Reply {
     status: u16,
     body: String,
+    #[serde(rename = "finalUrl", skip_serializing_if = "Option::is_none")]
+    final_url: Option<String>,
 }
 
 fn reply(status: u16, body: impl Into<String>) -> Reply {
     Reply {
         status,
         body: body.into(),
+        final_url: None,
     }
 }
 
@@ -112,28 +97,44 @@ fn checked_addresses(addrs: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, Reply> {
     Ok(addrs)
 }
 
-async fn destination(url: &Url, ports: &str) -> Result<Vec<SocketAddr>, Reply> {
+// Fix the scope from the URL supplied by the user or saved subscription.
+// A redirect can never promote a public request to a local one.
+fn is_local(url: &Url) -> bool {
+    matches!(url.host_str(), Some("localhost" | "127.0.0.1"))
+}
+
+async fn destination(start: &Url, url: &Url) -> Result<Vec<SocketAddr>, Reply> {
     let host = url
         .host_str()
         .ok_or_else(|| reply(400, "Invalid feed URL."))?;
-    if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+    if url.as_str().len() > 8192
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+    {
         return Err(reply(400, "Invalid feed URL."));
     }
-    if matches!(host, "localhost" | "127.0.0.1") {
-        let port = url.port().unwrap_or_default();
-        if url.scheme() != "http" || !preview_ports(ports)?.contains(&port) {
+    if is_local(start) {
+        if url.scheme() != "http" || url.origin() != start.origin() {
             return Err(reply(
                 403,
-                "Local preview blocked. Use HTTP and restart Sideband with this port in SIDEBAND_PREVIEW_PORTS.",
+                "Local feeds must stay on the original HTTP host and port.",
             ));
         }
         if url.query().is_some() || !preview_file(url.path()) {
             // A missing homepage must not stop discovery at conventional paths.
-            return Err(reply(404, "Local preview only serves public Sideband files and rss.xml, atom.xml or feed.xml."));
+            return Err(reply(
+                404,
+                "Local access only serves public Sideband files and rss.xml, atom.xml or feed.xml.",
+            ));
         }
+        let port = url
+            .port_or_known_default()
+            .filter(|p| *p != 0)
+            .ok_or_else(|| reply(400, "Invalid local port."))?;
         return Ok(vec![SocketAddr::from(([127, 0, 0, 1], port))]);
     }
-    if url.scheme() != "https" || url.port().is_some() {
+    if is_local(url) || url.scheme() != "https" || url.port().is_some() {
         return Err(reply(403, "Use a public HTTPS feed on port 443."));
     }
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
@@ -149,30 +150,52 @@ async fn destination(url: &Url, ports: &str) -> Result<Vec<SocketAddr>, Reply> {
     checked_addresses(addrs)
 }
 
-async fn download(raw: &str, ports: &str) -> Result<String, Reply> {
+async fn download(raw: &str) -> Result<Reply, Reply> {
     if raw.len() > 8192 {
         return Err(reply(400, "Feed URL too long."));
     }
-    let url = Url::parse(raw).map_err(|_| reply(400, "Invalid feed URL."))?;
-    let addrs = destination(&url, ports).await?;
-    // Pin the checked DNS results for this request. Keep the hostname in the
-    // URL so Host, SNI and certificate verification all use the original name.
-    let client = Client::builder()
-        .no_proxy()
-        .redirect(Policy::none())
-        .resolve_to_addrs(url.host_str().unwrap(), &addrs)
-        .build()
-        .map_err(unavailable)?;
-    let mut res = client.get(url).send().await.map_err(unavailable)?;
-    if res.status().is_redirection() {
-        return Err(reply(422, "Feed redirected. Enter its final URL instead."));
+    let start = Url::parse(raw).map_err(|_| reply(400, "Invalid feed URL."))?;
+    let mut url = start.clone();
+    for hop in 0..=MAX_REDIRECTS {
+        let addrs = destination(&start, &url).await?;
+        // Every hop gets a fresh connection pinned to its own validated DNS
+        // results. The original hostname stays in the URL for Host and TLS.
+        let client = Client::builder()
+            .no_proxy()
+            .redirect(Policy::none())
+            .resolve_to_addrs(url.host_str().unwrap(), &addrs)
+            .build()
+            .map_err(unavailable)?;
+        let res = client.get(url.clone()).send().await.map_err(unavailable)?;
+        if matches!(res.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            if hop == MAX_REDIRECTS {
+                return Err(reply(422, "Too many feed redirects."));
+            }
+            url = res
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|location| location.to_str().ok())
+                .and_then(|location| url.join(location).ok())
+                .ok_or_else(|| reply(422, "Invalid feed redirect."))?;
+            url.set_fragment(None);
+            continue;
+        }
+        if !res.status().is_success() {
+            return Err(reply(
+                404,
+                format!("Station unavailable (HTTP {}).", res.status().as_u16()),
+            ));
+        }
+        let mut result = reply(200, read_body(res).await?);
+        if hop > 0 {
+            result.final_url = Some(url.into());
+        }
+        return Ok(result);
     }
-    if !res.status().is_success() {
-        return Err(reply(
-            404,
-            format!("Station unavailable (HTTP {}).", res.status().as_u16()),
-        ));
-    }
+    unreachable!()
+}
+
+async fn read_body(mut res: reqwest::Response) -> Result<String, Reply> {
     let mut body = Vec::new();
     while let Some(chunk) = res.chunk().await.map_err(unavailable)? {
         if chunk.len() > MAX_BYTES - body.len() {
@@ -185,10 +208,8 @@ async fn download(raw: &str, ports: &str) -> Result<String, Reply> {
 
 #[tauri::command]
 pub async fn fetch_feed(url: String) -> Reply {
-    let ports = std::env::var("SIDEBAND_PREVIEW_PORTS").unwrap_or_default();
-    match timeout(DEADLINE, download(&url, &ports)).await {
-        Ok(Ok(body)) => reply(200, body),
-        Ok(Err(failure)) => failure,
+    match timeout(DEADLINE, download(&url)).await {
+        Ok(Ok(response) | Err(response)) => response,
         Err(_) => reply(504, "Feed request timed out."),
     }
 }
@@ -229,43 +250,64 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn preview_is_scoped_to_ports_and_public_files() {
-        for path in [
-            "/rss.xml",
-            "/public/atom.xml",
-            "/sideband/events.json",
-            "/public/sideband/feed.json",
-            "/.well-known/sideband.json",
+    async fn explicit_local_feeds_allow_any_valid_port_but_only_feed_paths() {
+        for (port, path) in [
+            (80, "/rss.xml"),
+            (3002, "/public/atom.xml"),
+            (4321, "/sideband/events.json"),
+            (8080, "/public/sideband/feed.json"),
+            (65535, "/.well-known/sideband.json"),
         ] {
-            let url = Url::parse(&format!("http://localhost:3002{path}")).unwrap();
+            let url = Url::parse(&format!("http://localhost:{port}{path}")).unwrap();
             assert_eq!(
-                destination(&url, "3001,3002").await.unwrap(),
-                vec![SocketAddr::from(([127, 0, 0, 1], 3002))]
+                destination(&url, &url).await.unwrap(),
+                vec![SocketAddr::from(([127, 0, 0, 1], port))]
             );
-            assert!(destination(&url, "").await.is_err());
         }
-        for url in [
+        for raw in [
             "file:///etc/hosts",
             "http://example.org/rss.xml",
             "https://example.org:8080/",
             "https://[::1]/",
             "https://10.1.2.3/",
             "https://user:pass@example.org/",
-            "http://localhost:3003/rss.xml",
+            "http://localhost:0/rss.xml",
             "http://127.0.0.1:3001/.sideband/secret",
             "http://localhost:3001//rss.xml",
             "http://localhost:3002/rss.xml?debug",
             "http://localhost:3002/rss.xml#test",
         ] {
-            assert!(
-                destination(&Url::parse(url).unwrap(), "3001,3002")
+            let url = Url::parse(raw).unwrap();
+            assert!(destination(&url, &url).await.is_err(), "{url}");
+        }
+    }
+
+    #[tokio::test]
+    async fn public_redirects_stay_public_and_https() {
+        let start = Url::parse("https://example.org/rss.xml").unwrap();
+        let other = Url::parse("https://1.1.1.1/atom.xml").unwrap();
+        assert_eq!(
+            destination(&start, &other).await.unwrap(),
+            ["1.1.1.1:443".parse::<SocketAddr>().unwrap()]
+        );
+        for raw in [
+            "http://localhost:3002/rss.xml",
+            "https://127.0.0.1/sideband/feed.json",
+            "https://[::1]/",
+            "https://192.168.0.1/",
+            "https://169.254.169.254/",
+            "http://example.org/",
+            "https://example.org:8080/",
+        ] {
+            assert_eq!(
+                destination(&start, &Url::parse(raw).unwrap())
                     .await
-                    .is_err(),
-                "{url}"
+                    .unwrap_err()
+                    .status,
+                403,
+                "{raw}"
             );
         }
-        assert!(preview_ports("3001,22").is_err());
-        assert!(preview_ports("65536").is_err());
     }
 
     async fn serve_once(status: &str, body: &[u8]) -> Result<String, Reply> {
@@ -288,25 +330,37 @@ mod tests {
         });
         timeout(
             DEADLINE,
-            download(
-                &format!("http://localhost:{port}/rss.xml"),
-                &port.to_string(),
-            ),
+            download(&format!("http://localhost:{port}/rss.xml")),
         )
         .await
         .unwrap()
+        .map(|r| r.body)
     }
 
     #[tokio::test]
-    async fn returns_only_feed_text_and_never_follows_redirects() {
+    async fn local_redirects_cannot_switch_origin_or_read_arbitrary_files() {
         assert_eq!(serve_once("200 OK", b"<rss/>").await.unwrap(), "<rss/>");
+        for target in [
+            "https://example.com/",
+            "http://localhost:80/rss.xml",
+            "http://127.0.0.1:80/rss.xml",
+        ] {
+            assert_eq!(
+                serve_once(&format!("302 Found\r\nLocation: {target}"), b"")
+                    .await
+                    .unwrap_err()
+                    .status,
+                403
+            );
+        }
         assert_eq!(
-            serve_once("302 Found\r\nLocation: https://example.com/", b"")
+            serve_once("302 Found\r\nLocation: /.sideband/secret", b"")
                 .await
                 .unwrap_err()
                 .status,
-            422
+            404
         );
+        assert_eq!(serve_once("302 Found", b"").await.unwrap_err().status, 422);
         assert_eq!(
             serve_once("404 Not Found", b"missing")
                 .await
@@ -314,6 +368,35 @@ mod tests {
                 .status,
             404
         );
+    }
+
+    #[tokio::test]
+    async fn follows_relative_redirects_on_the_selected_local_port_and_bounds_loops() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let worker = std::thread::spawn(move || {
+            for i in 0..MAX_REDIRECTS + 3 {
+                let (mut client, _) = server.accept().unwrap();
+                let mut req = [0; 1024];
+                let n = client.read(&mut req).unwrap();
+                let request = String::from_utf8_lossy(&req[..n]);
+                let response = if i == 1 {
+                    assert!(request.starts_with("GET /atom.xml "));
+                    "200 OK\r\nContent-Length: 7\r\n\r\n<feed/>"
+                } else {
+                    "307 Temporary Redirect\r\nLocation: atom.xml\r\nContent-Length: 0\r\n\r\n"
+                };
+                write!(client, "HTTP/1.1 {response}").unwrap();
+            }
+        });
+        let result = fetch_feed(format!("{base}/rss.xml")).await;
+        assert_eq!(result.status, 200);
+        assert_eq!(result.body, "<feed/>");
+        assert_eq!(result.final_url, Some(format!("{base}/atom.xml")));
+        let looped = fetch_feed(format!("{base}/atom.xml")).await;
+        assert_eq!(looped.status, 422);
+        assert_eq!(looped.body, "Too many feed redirects.");
+        worker.join().unwrap();
     }
 
     #[tokio::test]

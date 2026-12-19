@@ -56,7 +56,6 @@ export function integrityReason(error: unknown) {
 
 // A blocked destination or unreachable server will not improve by probing more paths.
 export class FeedAccessError extends Error {}
-export class PreviewPaused extends FeedAccessError {}
 
 export async function request(url: URL) {
   const response = await transport.fetchFeed(url);
@@ -68,9 +67,13 @@ export async function request(url: URL) {
   return response;
 }
 
-export async function readManifest(raw: string, get = request): Promise<Source> {
+// Only the desktop transport sets finalUrl, after checking every redirect.
+// Resolve relative resources there, but do not replace the subscription URL.
+type Manifest = Source & { finalUrl?: string };
+export async function readManifest(raw: string, get = request): Promise<Manifest> {
   const url = new URL(feedUrl(raw));
-  const feed = await json(await get(url));
+  const response = await get(url);
+  const feed = await json(response);
   if (
     typeof feed?.pin !== 'string' ||
     !/^[0-9a-f]{64}$/.test(feed.pin) ||
@@ -79,20 +82,20 @@ export async function readManifest(raw: string, get = request): Promise<Source> 
   )
     throw new Error('Not a Sideband feed.');
   const name = typeof feed.name === 'string' && feed.name.trim() ? feed.name.trim().slice(0, 80) : url.host;
-  return { url: url.href, pin: feed.pin, name };
+  return { url: url.href, pin: feed.pin, name, ...(response.finalUrl && { finalUrl: response.finalUrl }) };
 }
 
 // A preview already has the manifest. Subsequent syncs read the pinned URL directly,
 // never rediscovering it or treating descriptive metadata as routing instructions.
 export async function loadFeed(
-  input: string | Source,
+  input: string | Manifest,
   known?: Source,
   saved?: Snapshot,
 ): Promise<{ source: Source; snapshot: Snapshot }> {
-  const manifest = typeof input === 'string' ? await readManifest(input) : input;
+  const { finalUrl, ...manifest } = typeof input === 'string' ? await readManifest(input) : input;
   if (known && known.pin !== manifest.pin) throw new Error('Station key changed. Kept the pinned key.');
   const source = known ?? manifest;
-  const url = feedUrl(source.url);
+  const url = finalUrl ?? feedUrl(source.url);
   const read = async (file: string) => json(await request(new URL(file, url)));
   const head = await read('head.json');
   const current = saved?.log ?? [];

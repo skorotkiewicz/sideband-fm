@@ -77,3 +77,29 @@ test('direct links bypass discovery, including when missing', async () => {
     server.stop(true);
   }
 });
+
+test('redirected HTML and XML resolve relative links against the checked destination', async () => {
+  const requests: string[] = [];
+  const result = await discoverFeed('https://old.example/', async (url) => {
+    requests.push(url.href);
+    if (url.host === 'old.example')
+      return Object.assign(
+        new Response('<link rel="alternate" type="application/vnd.sideband+json" href="news/feed.json">'),
+        { finalUrl: 'https://blog.example/new/' },
+      );
+    return Response.json(manifest);
+  });
+  expect(requests).toEqual(['https://old.example/', 'https://blog.example/new/news/feed.json']);
+  expect(result.url).toBe(requests[1]!);
+  const rss = await discoverFeed('https://old.example/rss.xml', async () =>
+    Object.assign(
+      new Response(
+        '<rss><channel><title>News</title><item><title>Item</title><link>first</link></item></channel></rss>',
+      ),
+      { finalUrl: 'https://blog.example/new/feed.xml' },
+    ),
+  );
+  expect(rss.url).toBe('https://old.example/rss.xml');
+  if (!('entries' in rss)) throw Error('Expected RSS');
+  expect(rss.entries[0]!.link).toBe('https://blog.example/new/first');
+});
