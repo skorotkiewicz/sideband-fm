@@ -43,6 +43,7 @@ import {
   Trash2,
 } from 'lucide';
 import { splitClue } from '../clue';
+import { transport } from './transport';
 import { feedUrl } from './feed';
 import { bundle, openBundle } from '../bundle';
 import {
@@ -127,8 +128,9 @@ const tool = (id: string, label: string, name: Icon, size = 19, cls = '') =>
 const close = tool('close', 'Close', 'x', 22, 'close');
 const pages = { home: 'All signals', saved: 'Saved', history: 'Reading history', bundles: 'Pirate radio' };
 const topics = ['Any', 'Culture', 'Tech', 'Nature', 'Design'];
-const read = <T>(key: string, fallback: T): T => JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback;
-const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
+const storage = transport.storage ?? localStorage;
+const read = <T>(key: string, fallback: T): T => JSON.parse(storage.getItem(key) ?? 'null') ?? fallback;
+const write = (key: string, value: unknown) => storage.setItem(key, JSON.stringify(value));
 let following = read('following', [0, 1, 2, 3, 4]).filter((i) => stations[i] !== undefined);
 let history = read<string[]>('history', []);
 let readRevisions = read<Record<string, number>>('readRevisions', {});
@@ -359,7 +361,7 @@ function confirmRemoval(i: number) {
   modal(
     'Remove station?',
     `<p><b>${esc(stations[i]!)}</b></p><code>${esc(source.url)}</code>
-     <p>This permanently deletes this station’s cached articles, bookmarks and reading history from this browser.</p>
+     <p>This permanently deletes this station’s cached articles, bookmarks and reading history from this reader.</p>
      ${'pin' in source ? '<p>Its pinned publisher key and verified history will also be forgotten. Confirm the key again if you resubscribe.</p>' : ''}
      ${action('stations', 'Cancel', 'secondary wide')}
      ${action('forget:' + i, icon('trash', 17) + 'Remove permanently', 'primary wide danger')}`,
@@ -440,13 +442,13 @@ function stationManager() {
           remix();
           navigate(`station:${i}`);
         } catch {
-          toast('Could not save this feed. Check browser storage and try again.');
+          toast('Could not save this feed. Check local storage and try again.');
         }
       };
     } catch (error) {
       feedback.textContent =
         error instanceof TypeError
-          ? 'Cannot contact the local reader. Check that the Bun server is running.'
+          ? 'Cannot reach the feed. Check the URL and your connection.'
           : error instanceof Error && error.message.length < 120
             ? error.message
             : 'Feed verification failed.';
@@ -708,7 +710,7 @@ document.addEventListener('click', (e) => {
           readRevisions,
         }));
       } catch {
-        toast('Could not remove this station. Check browser storage.');
+        toast('Could not remove this station. Check local storage.');
         return;
       }
       if (page === `station:${n}`) page = 'home';
@@ -814,7 +816,7 @@ document.addEventListener('click', (e) => {
     case 'profile':
       modal(
         'Reader settings',
-        `<p>Follows, saves and reading history stay in this browser. Sideband keys are pinned on first use.</p>
+        `<p>Follows, saves and reading history stay ${transport.storage ? 'in the local SQLite database' : 'in this browser'}. Sideband keys are pinned on first use.</p>
       ${action('stations', icon('home') + 'Manage stations', 'secondary wide')}
       ${action('confirm', icon('reset') + 'Clear history', 'secondary wide')}`,
         'headphones',

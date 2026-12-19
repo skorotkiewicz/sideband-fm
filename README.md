@@ -173,9 +173,13 @@ Only configure trusted source locations, never visitor-submitted URLs. Network i
 
 ### Sideband Desktop · 0.1.0 (Linux prototype)
 
-The Tauri v2 app embeds the same `web/` reader and seven signed demo stations. It needs no running Bun server or network connection to open the demos. Discovery and sync use native HTTP; signatures, pinning and Rewind still run in the shared reader. Desktop subscriptions, bookmarks and history live in this app’s webview storage, separate from the browser and CLI. They are not imported automatically.
+The Tauri v2 app embeds the same `web/` reader and seven signed demo stations. It needs no running Bun server or network connection to open the demos. Discovery and sync use native HTTP; signatures, pinning and Rewind still run in the shared reader. Desktop uses SQLite for subscriptions, pinned keys, cached feeds and revisions, reading history, bookmarks, clue progress and mixtape settings. The browser reader and CLI keep their own libraries.
 
-To build from source, install Bun, stable Rust/Cargo and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux) (including GTK 3, WebKitGTK 4.1 and OpenSSL). From the repository root:
+**Upgrading Desktop:** Close any older copies first. On the first launch, Desktop imports its previous WebKit records automatically, then clears those records only after SQLite commits. Subsequent launches use an ephemeral webview. No resubscription or publisher key change is needed. Avoid running older builds after migration: they cannot see the SQLite library.
+
+On Linux, the database is `${XDG_DATA_HOME:-$HOME/.local/share}/org.sekor.sideband/reader.sqlite3`. Close Desktop before making a backup. This is a private local file, not an encrypted vault.
+
+To build from source, install Bun, stable Rust/Cargo and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux) (including GTK 3, WebKitGTK 4.1, OpenSSL and SQLite 3.38+ with JSON support). From the repository root:
 
 ```sh
 bun install
@@ -208,7 +212,7 @@ The **browser** reader sends feed URLs to `POST /api/fetch-feed` on its own loop
 
 ### Unfollow or remove a station
 
-Open **Stations → +**. Click **Following** to stop syncing but keep the station and its data. To forget a station you added, click its trash icon, check the name and URL, then choose **Remove permanently**. This clears its cached articles, bookmarks and reading history from this browser. For Sideband, it also forgets the pinned root and verified history, so confirm the key again if you resubscribe. Built-in demo stations can only be unfollowed.
+Open **Stations → +**. Click **Following** to stop syncing but keep the station and its data. To forget a station you added, click its trash icon, check the name and URL, then choose **Remove permanently**. This clears its cached articles, bookmarks and reading history from this reader. For Sideband, it also forgets the pinned root and verified history, so confirm the key again if you resubscribe. Built-in demo stations can only be unfollowed.
 
 ### Read RSS and Atom directly
 
@@ -216,7 +220,7 @@ In **Stations → +**, enter a direct RSS or Atom URL, or a blog URL. Choose **C
 
 - **Unsigned** articles support search, saves, mixtapes and read history. Edits return to Unread. Rewind, verification badges and bundle exports require Sideband signatures.
 - Local previews accept `rss.xml`, `atom.xml` and `feed.xml` at `/` or `/public/`.
-- XML input: UTF-8, up to 2 MB and 500 distinct entries. The reader retains up to 500 articles per XML station, subject to browser storage. HTML becomes plain text. Titles, summaries and bodies are clipped to 200, 400 and 12,000 characters respectively, including any import credit. Embedded media is not fetched. Use **Open original** for the full article.
+- XML input: UTF-8, up to 2 MB and 500 distinct entries. The reader retains up to 500 articles per XML station, subject to available storage. HTML becomes plain text. Titles, summaries and bodies are clipped to 200, 400 and 12,000 characters respectively, including any import credit. Embedded media is not fetched. Use **Open original** for the full article.
 
 ## Run the demo from source
 
@@ -237,7 +241,7 @@ Restart the server after changing the browser code; it bundles the app at startu
 - **Updated since you last read:** reopening the latest article marks that version read. Previewing a comparison does not. Edited posts return to Unread, and the reader compares them with the last version you opened. Clearing reading history also clears these markers.
 - **Integrity alerts:** when a subscribed publisher changes keys, rolls back or sends conflicting history, the reader rejects that update and retains the last verified copy. A successful sync clears the alert.
 - **Pirate radio:** bookmark a story, export a JSON bundle and verify it locally. Try changing a word in the file; verification should fail. This works offline in an already-open tab. A valid signature proves authorship under a particular key, not freshness or the truth of a claim.
-- **Stations:** use **+** to manage follows. Press `/` to search. Read state, bookmarks and follows stay in browser storage.
+- **Stations:** use **+** to manage follows. Press `/` to search. Read state, bookmarks and follows stay in the local reader.
 
 ## Low-level API: custom publishers and readers
 

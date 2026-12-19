@@ -17,14 +17,15 @@ export type Signal = Story & {
   versions: FeedEvent[];
   unsigned?: { format: XmlSource['format']; link?: string; author: string; revision: number };
 };
+const storage = transport.storage ?? localStorage;
 const unsigned = new Map<number, CachedEntry[]>();
 const cache = new Map<number, Snapshot>();
 const pins: string[] =
-  transport.demos?.map(({ head }) => head.feed) ?? JSON.parse(localStorage.getItem('pins') ?? '[]');
+  transport.demos?.map(({ head }) => head.feed) ?? JSON.parse(storage.getItem('pins') ?? '[]');
 
 // Article IDs start with the station index. Leave empty slots on removal;
 // never renumber other stations or reuse a forgotten station's ID.
-const sources: (Source | XmlSource | null)[] = JSON.parse(localStorage.getItem('subscriptions') ?? '[]');
+const sources: (Source | XmlSource | null)[] = JSON.parse(storage.getItem('subscriptions') ?? '[]');
 export const stations = [...demos, ...sources.map((s) => s?.name)];
 export function stationSource(station: number) {
   return sources[station - demos.length];
@@ -45,12 +46,12 @@ function remember(i: number, snapshot: Snapshot) {
 }
 
 function commit(i: number, snapshot: Snapshot) {
-  localStorage.setItem(snapshot.head.feed, JSON.stringify(snapshot));
+  storage.setItem(snapshot.head.feed, JSON.stringify(snapshot));
   remember(i, snapshot);
 }
 
 function register(source: Source | XmlSource) {
-  localStorage.setItem('subscriptions', JSON.stringify([...sources, source]));
+  storage.setItem('subscriptions', JSON.stringify([...sources, source]));
   sources.push(source);
   return stations.push(source.name) - 1;
 }
@@ -73,9 +74,9 @@ export function removeStation(station: number, library: Library): Library {
     readRevisions: Object.fromEntries(Object.entries(library.readRevisions).filter(([id]) => keep(id))),
   };
   const offset = station - demos.length;
-  localStorage.setItem('subscriptions', JSON.stringify(sources.with(offset, null)));
-  localStorage.removeItem('pin' in source ? source.pin : `xml:${source.url}`);
-  for (const [key, value] of Object.entries(next)) localStorage.setItem(key, JSON.stringify(value));
+  storage.setItem('subscriptions', JSON.stringify(sources.with(offset, null)));
+  storage.removeItem('pin' in source ? source.pin : `xml:${source.url}`);
+  for (const [key, value] of Object.entries(next)) storage.setItem(key, JSON.stringify(value));
   sources[offset] = null;
   stations[station] = undefined;
   cache.delete(station);
@@ -86,7 +87,7 @@ export function removeStation(station: number, library: Library): Library {
 
 function commitXml(station: number, feed: XmlFeed) {
   const { entries, changes } = mergeEntries(feed.entries, unsigned.get(station));
-  localStorage.setItem(`xml:${feed.url}`, JSON.stringify(entries));
+  storage.setItem(`xml:${feed.url}`, JSON.stringify(entries));
   unsigned.set(station, entries);
   return changes;
 }
@@ -173,15 +174,14 @@ export async function restore() {
   for (const [station] of stations.entries()) {
     const source = stationSource(station);
     if (source && 'format' in source) {
-      const saved = localStorage.getItem(`xml:${source.url}`);
+      const saved = storage.getItem(`xml:${source.url}`);
       if (saved) unsigned.set(station, cachedEntries.parse(JSON.parse(saved)));
       continue;
     }
     const pin = station < demos.length ? pins[station] : source?.pin;
     if (!pin) continue;
     // Embedded demos are immutable offline snapshots, not fresh network heads.
-    const saved: Snapshot | null =
-      transport.demos?.[station] ?? JSON.parse(localStorage.getItem(pin) ?? 'null');
+    const saved: Snapshot | null = transport.demos?.[station] ?? JSON.parse(storage.getItem(pin) ?? 'null');
     if (!saved) continue;
     const { head, log } = saved;
     const checked = await sync(pin, [], head, async (i, n) => log.slice(i, i + n), 0);
@@ -241,7 +241,7 @@ async function refreshDemos() {
   if (!pins.length) {
     // Demo catalog is trusted on first use, then pinned across sessions.
     pins.push(...next);
-    localStorage.setItem('pins', JSON.stringify(next));
+    storage.setItem('pins', JSON.stringify(next));
   }
   if (next.some((pin, i) => pin !== pins[i])) throw new Error('Station key changed');
   let added = 0;

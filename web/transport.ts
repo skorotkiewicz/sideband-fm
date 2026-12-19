@@ -4,6 +4,7 @@ import type { Snapshot } from './feed.js';
 export const transport: {
   fetchFeed: (url: URL) => Promise<Response>;
   demos?: Snapshot[];
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 } = {
   fetchFeed(url) {
     return fetch('/api/fetch-feed', {

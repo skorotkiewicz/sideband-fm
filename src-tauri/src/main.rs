@@ -1,12 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use tauri::Manager;
+
+mod database;
 mod feeds;
 
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            let db = database::Database::open(&app.path().app_data_dir()?)?;
+            let migrated = db.migrated()?;
+            app.manage(db);
             let window = &app.config().app.windows[0];
             tauri::WebviewWindowBuilder::from_config(app, window)?
+                .incognito(migrated)
                 .on_navigation(|url| {
                     matches!(
                         (url.scheme(), url.host_str()),
@@ -29,7 +36,12 @@ fn main() {
                 .build()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![feeds::fetch_feed])
+        .invoke_handler(tauri::generate_handler![
+            feeds::fetch_feed,
+            database::reader_load,
+            database::reader_write,
+            database::reader_migrated
+        ])
         .run(tauri::generate_context!())
         .expect("Could not start Sideband Desktop");
 }

@@ -1,6 +1,14 @@
 {
   "identifier": "reader",
-  "description": "The bundled reader may request feed text through the restricted native transport.",
+  "description": "The bundled reader may fetch feeds and persist reader data locally, flushing pending writes before close.",
   "windows": ["main"],
-  "permissions": ["allow-fetch-feed"]
+  "permissions": [
+    "allow-fetch-feed",
+    "allow-reader-load",
+    "allow-reader-write",
+    "allow-reader-migrated",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-destroy"
+  ]
 }
