@@ -1,11 +1,10 @@
-import { fetchFeed, previewPorts } from './feed-fetch';
+import { fetchFeed } from './feed-fetch';
 import { feeds } from './demo';
 import { hash, MAX_BATCH, signHead } from './index';
 import { readerAssets } from './reader-assets';
 
 const assets = await readerAssets();
 const heads = feeds.map(({ key, log }) => signHead(key, log.at(-1)!));
-const ports = previewPorts(process.env.SIDEBAND_PREVIEW_PORTS);
 const server = Bun.serve({
   hostname: '127.0.0.1',
   maxRequestBodySize: 8192,
@@ -26,7 +25,7 @@ const server = Bun.serve({
       const client = server.requestIP(req)?.address;
       if (client !== '127.0.0.1' && client !== '::ffff:127.0.0.1')
         return new Response('Local reader only', { status: 403 });
-      return fetchFeed(req, server.port!, ports);
+      return fetchFeed(req, server.port!);
     }
     if (url.pathname === '/pins') return Response.json(feeds.map((f) => f.key.pin));
     const route = /^\/feed\/(\d+)\/(head|events)$/.exec(url.pathname);

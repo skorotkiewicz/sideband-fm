@@ -190,9 +190,9 @@ bun run desktop:build               # also package a Linux AppImage where suppor
 
 Restart `desktop:dev` after changing the web assets. The standalone executable requires the system webview libraries, not Bun or Rust. AppImage tooling may download extra dependencies at build time. For a smaller build footprint, set `CARGO_BUILD_JOBS=1`. To test the native transport independently, run `bun run desktop:assets` then `cargo test --manifest-path src-tauri/Cargo.toml`.
 
-**Desktop local feeds:** enter `localhost:4321`, `http://127.0.0.1:8080/rss.xml` or a local Sideband manifest in the normal station form. No port configuration, restart or separate permission prompt is needed. The reader only requests the supported public feed paths on that HTTP origin. Subscribed feeds sync automatically on launch and on manual sync. Removing a station stops future syncs and deletes its local data.
+**Local feeds (Desktop and browser):** enter `localhost:4321`, `http://127.0.0.1:8080/rss.xml` or a local Sideband manifest in the normal station form. No port configuration, restart or separate permission prompt is needed. The reader only requests the supported public feed paths on that HTTP origin. Subscribed feeds sync automatically on launch and on manual sync. Removing a station stops future syncs and deletes its local data.
 
-Desktop follows up to five redirects within a single nine-second timeout. Public HTTPS requests stay public HTTPS; every hop checks all DNS answers and connects to validated addresses. Local redirects stay on the original HTTP host and port, with the same feed path restrictions. Cookies and credentials are not forwarded. Redirects do not change a pinned publisher key.
+Both readers follow up to five redirects within a single nine-second timeout. Public HTTPS requests stay public HTTPS; every hop checks all DNS answers and connects to validated addresses. Local redirects stay on the original HTTP host and port, with the same feed path restrictions. Cookies and credentials are not forwarded. Redirects do not change a pinned publisher key.
 
 ### Read a Sideband feed
 
@@ -208,9 +208,8 @@ The reader tries the advertised link first, then `/sideband/feed.json`, then `/.
 
 The **browser** reader sends feed URLs to `POST /api/fetch-feed` on its own loopback Bun server. Bun retrieves the content for discovery and sync; the browser parses it and checks Sideband signatures against the pinned root. Desktop passes the URL to a scoped Rust command instead. Neither reader needs a third-party relay or publisher CORS headers.
 
-- **Hosted blogs:** use public HTTPS (port 443). Both readers refuse credentials and private network destinations. The browser demo requires the final URL and refuses redirects. Responses are limited to 2 MB after decompression.
-- **Local testing:** enter `127.0.0.1:3002` or `localhost:3001`. HTTP previews are restricted to `127.0.0.1` and `localhost` on any valid port in Desktop. The browser demo defaults to `3001,3002`. Only the standard Sideband files and XML paths below are accessible, not the local homepage or arbitrary files. Serve only your blog’s `public/` directory to keep the signing key private.
-- **Browser demo only:** restart the browser reader with `SIDEBAND_PREVIEW_PORTS=3001,3002,4321 bun start`. This list replaces the defaults; set it to an empty string to disable local previews.
+- **Hosted blogs:** use public HTTPS (port 443). Both readers refuse credentials and private network destinations. Responses are limited to 2 MB after decompression.
+- **Local testing:** use `localhost` or `127.0.0.1` over HTTP on any valid port except the browser reader’s own port. Only the standard Sideband files and XML paths below are accessible, not the local homepage or arbitrary files. Serve only your blog’s `public/` directory to keep the signing key private.
 
 ### Unfollow or remove a station
 

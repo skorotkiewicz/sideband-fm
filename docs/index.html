@@ -132,8 +132,8 @@ bunx sideband-fm remix --minutes 10 --read</code></pre>
       href="/sideband/feed.json"&gt;</code></pre>
         <p>Resolve relative links against the page’s base URL. Ignore other origins and embedded credentials. Try the advertised manifest first, then these paths in order:</p>
         <ol><li><code>/sideband/feed.json</code></li><li><code>/.well-known/sideband.json</code> — a complete manifest, not a redirect.</li><li><code>/public/sideband/feed.json</code> — loopback development only.</li></ol>
-        <p>A manifest path must end in <code>/feed.json</code> or be the well-known path above. Sideband’s link type and well-known path are project conventions. Serve JSON as UTF-8 over HTTPS. The local Sideband reader fetches feeds through its own Bun server, so it does not require CORS. For browser-only readers, allow their origin via CORS on each file and on HTML used for discovery.</p>
-        <p>After confirmation, store the resolved manifest URL and root key. Sync never rediscovers the station, follows a redirect or falls back to unsigned content.</p>
+        <p>A manifest path must end in <code>/feed.json</code> or be the well-known path above. Sideband’s link type and well-known path are project conventions. Serve JSON as UTF-8 over HTTPS. The browser demo uses its local Bun server and Desktop uses native HTTP, so neither needs publisher CORS headers. For browser-only readers, allow their origin via CORS on each file and on HTML used for discovery.</p>
+        <p>After confirmation, store the subscription URL and root key. Sync uses those values without rediscovery or fallback to unsigned content. Desktop and the browser demo validate each redirect and resolve relative files against the final URL without replacing the saved subscription.</p>
       </section>
       <section id="manifest">
         <h2>Feed manifest</h2>
@@ -320,11 +320,11 @@ const { posts } = replay(log);</code></pre>
         <h2>Limits &amp; security</h2>
         <p>These are operational limits in the reference implementation, not additional signed fields.</p>
         <table><thead><tr><th>Resource</th><th>Reference limit</th></tr></thead><tbody>
-          <tr><td>Reader response</td><td>2,000,000 bytes after decompression. No credentials or redirects. Request timeout: 10 seconds.</td></tr>
+          <tr><td>Reader response</td><td>Desktop and browser demo: 2,000,000 bytes after decompression, no credentials. Up to five redirects within one nine-second fetch deadline.</td></tr>
           <tr><td>Static sync</td><td>2,048 new events per refresh, including first sync. The log still has to fit in the response limit.</td></tr>
           <tr><td>Bundle</td><td>2,000,000 UTF-8 bytes, 1–100 signals and 1–50 revisions per signal.</td></tr>
           <tr><td>XML input</td><td>2,000,000 UTF-8 bytes, 500 distinct entries. No DTDs or entity declarations.</td></tr>
-          <tr><td>Transport</td><td>HTTPS. Development HTTP only on <code>localhost</code> or <code>127.0.0.1</code>.</td></tr>
+          <tr><td>Transport</td><td>Public HTTPS on port 443 only, including redirects. Explicit HTTP feeds on <code>localhost</code> or <code>127.0.0.1</code> can use any valid port except the browser reader’s own port. Local requests and redirects stay on the selected origin and approved feed paths.</td></tr>
         </tbody></table>
         <h3>What signatures cannot prove</h3>
         <p>Signatures authenticate specific bytes under a key. They do not prove truth, legal identity or an independently observed publication time. A retraction cannot erase existing copies.</p>

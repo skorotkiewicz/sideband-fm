@@ -67,7 +67,7 @@ export async function request(url: URL) {
   return response;
 }
 
-// Only the desktop transport sets finalUrl, after checking every redirect.
+// The reader transports set finalUrl only after checking every redirect.
 // Resolve relative resources there, but do not replace the subscription URL.
 type Manifest = Source & { finalUrl?: string };
 export async function readManifest(raw: string, get = request): Promise<Manifest> {

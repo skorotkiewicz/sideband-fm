@@ -5,8 +5,8 @@ export const transport: {
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 } = {
   showDemos: true,
-  fetchFeed(url) {
-    return fetch('/api/fetch-feed', {
+  async fetchFeed(url) {
+    const response = await fetch('/api/fetch-feed', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: url.href }),
@@ -16,5 +16,7 @@ export const transport: {
       cache: 'no-store',
       signal: AbortSignal.timeout(10000),
     });
+    const finalUrl = response.headers.get('X-Sideband-Final-URL') ?? undefined;
+    return Object.assign(response, { finalUrl });
   },
 };
