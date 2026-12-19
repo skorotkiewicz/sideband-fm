@@ -1,0 +1,104 @@
+{
+  "verifyAt": 1767225604000,
+  "feed.json": {
+    "name": "Night Radio",
+    "url": "https://radio.example",
+    "pin": "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
+    "head": "head.json",
+    "events": "events.json"
+  },
+  "head.json": {
+    "feed": "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
+    "seq": 3,
+    "hash": "dbb75f02850de14b521afe9de7684247109bff940790619067ea2b3817f4d484",
+    "expires": 1767229200000,
+    "grant": {
+      "feed": "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
+      "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "start": 2,
+      "prev": "ac3c2f7f29dbcb8ab32463d0bd7770ca1f0efdfabf23259b4551977ba954ba09",
+      "issued": 1767225601000,
+      "expires": 1767312000000,
+      "signature": "c363da83e3a3517784e575eaa0dfbe70f28db99d2e4a2d2dd6156ebb0d2cc1dfc344a26600f471b5395ee9359d11f25c93602835899dc773398eb256129af60c"
+    },
+    "profile": {
+      "name": "Night Radio",
+      "url": "https://radio.example"
+    },
+    "signature": "698c8bdaefa846908a14a91f0272a307a51439f5635f979e69938468543ad4990497eeee7ba34df9eea2d4d28a617d5acca72998c16159988847be29674cf406"
+  },
+  "events.json": [
+    {
+      "feed": "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
+      "seq": 1,
+      "prev": null,
+      "time": 1767225600000,
+      "payload": {
+        "type": "post",
+        "story": {
+          "title": "First transmission",
+          "summary": "Hello, world!",
+          "body": "Hello, world!",
+          "topic": "Tech",
+          "minutes": 1,
+          "art": 0,
+          "clue": false
+        }
+      },
+      "signature": "003b8c06c3206e00e2575d61fa64776bb76a644bb673bbb9abefdfc6360ad46829cd59cece2744cbbf05dc32eb920118208b4dc2d415c554f28ca1f4b72d340a"
+    },
+    {
+      "feed": "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
+      "seq": 2,
+      "prev": "ac3c2f7f29dbcb8ab32463d0bd7770ca1f0efdfabf23259b4551977ba954ba09",
+      "time": 1767225602000,
+      "payload": {
+        "type": "rotate"
+      },
+      "grant": {
+        "feed": "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
+        "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "start": 2,
+        "prev": "ac3c2f7f29dbcb8ab32463d0bd7770ca1f0efdfabf23259b4551977ba954ba09",
+        "issued": 1767225601000,
+        "expires": 1767312000000,
+        "signature": "c363da83e3a3517784e575eaa0dfbe70f28db99d2e4a2d2dd6156ebb0d2cc1dfc344a26600f471b5395ee9359d11f25c93602835899dc773398eb256129af60c"
+      },
+      "signature": "c80d14945fc0ecfb616ab5fcbd31c63096647171f22ec606f401fc468edfc777eb13cbfa085457af981a0fb0367d4f15f3704d0291f18ffec0832a821e387409"
+    },
+    {
+      "feed": "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
+      "seq": 3,
+      "prev": "4ef9b3bba0c6493eb0a3c4d8fbcc67bfcf8400913b8c102dd36f8982e822f5f4",
+      "time": 1767225603000,
+      "payload": {
+        "type": "amend",
+        "target": 1,
+        "story": {
+          "title": "First transmission",
+          "summary": "Hello, world!",
+          "body": "Hello, world!\n\nYou’re tuned to 98.6 FM.",
+          "topic": "Tech",
+          "minutes": 1,
+          "art": 0,
+          "clue": false
+        }
+      },
+      "grant": {
+        "feed": "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
+        "key": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "start": 2,
+        "prev": "ac3c2f7f29dbcb8ab32463d0bd7770ca1f0efdfabf23259b4551977ba954ba09",
+        "issued": 1767225601000,
+        "expires": 1767312000000,
+        "signature": "c363da83e3a3517784e575eaa0dfbe70f28db99d2e4a2d2dd6156ebb0d2cc1dfc344a26600f471b5395ee9359d11f25c93602835899dc773398eb256129af60c"
+      },
+      "signature": "5e3781f84aa2f9cb1420b4d86657ffa7ef4cc5eaaef3497c453eabfdeee20bd8ec3cd651ace2011da6f8074c543fa8b6ec3f06e27061f16762fd6f5e08de7007"
+    }
+  ],
+  "hashes": [
+    "ac3c2f7f29dbcb8ab32463d0bd7770ca1f0efdfabf23259b4551977ba954ba09",
+    "4ef9b3bba0c6493eb0a3c4d8fbcc67bfcf8400913b8c102dd36f8982e822f5f4",
+    "dbb75f02850de14b521afe9de7684247109bff940790619067ea2b3817f4d484"
+  ]
+}

@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sideband protocol · Documentation</title>
+  <meta name="description" content="Publish a signed feed or implement a Sideband v1 reader. Wire formats, key rotation, verification rules and reproducible test vectors.">
+  <link rel="icon" href="./icon.svg">
+  <link rel="preload" href="./dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./docs.js"></script>
+</head>
+<body>
+  <a class="skip" href="#overview">Skip to specification</a>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="search-icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2"/></symbol>
+    <symbol id="radio" viewBox="0 0 24 24"><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8"/><circle cx="12" cy="12" r="1.7"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  </svg>
+  <header><div class="bar">
+    <button id="menu" class="round" aria-label="Toggle navigation" aria-controls="chapters" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+    <a class="brand" href="#overview"><svg viewBox="0 0 42 42"><path d="M4 20v4m8-12v18m9-26v34m9-25v16m8-10v4"/></svg>Sideband</a><span class="brand-label">Docs</span>
+    <button id="find" aria-label="Search documentation"><svg><use href="#search-icon"/></svg><span>Search docs…</span><kbd>/</kbd></button>
+    <a class="git" href="https://github.com/skorotkiewicz/sideband-fm" aria-label="Sideband on GitHub"><svg viewBox="0 0 24 24"><path d="M9 22v-3c-3 .8-4-.5-5-2m11 5v-4c0-1-.3-1.6-.9-2 3.8-.5 6-2.1 6-6a5.2 5.2 0 0 0-1.6-4c.4-1.6.1-3-.2-3.6-1.2-.2-3 .8-4 1.5a15 15 0 0 0-5.2 0c-1-.7-2.8-1.7-4-1.5-.3.6-.6 2-.2 3.6a5.2 5.2 0 0 0-1.6 4c0 3.9 2.2 5.5 6 6-.6.4-.9 1-.9 2"/></svg><span>GitHub</span></a>
+    <button id="theme" class="round" aria-label="Toggle dark mode" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+  </div></header>
+  <div class="layout">
+    <nav id="chapters" aria-label="Documentation">
+      <h2>Getting started</h2>
+      <a href="#overview" aria-current="location"><svg><use href="#radio"/></svg>Overview</a>
+      <a href="#quick-start"><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>Quick start</a>
+      <h2>Wire format</h2>
+      <a href="#discovery"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m16 8-2.3 5.7L8 16l2.3-5.7z"/></svg>Discovery</a>
+      <a href="#manifest"><svg viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5v6h5M8 12h7m-7 4h5"/></svg>Feed manifest</a>
+      <a href="#head"><svg viewBox="0 0 24 24"><path d="m12 2 8 3v7q0 6-8 10-8-4-8-10V5zM8 12l3 3 5-6"/></svg>Signed head</a>
+      <a href="#events"><svg viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Event log</a>
+      <a href="#stories"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Story fields</a>
+      <h2>Verification</h2>
+      <a href="#signing"><svg viewBox="0 0 24 24"><path d="M8 21 11 3m2 18 3-18M4 9h17M3 15h17"/></svg>Signing &amp; hashing</a>
+      <a href="#identity"><svg viewBox="0 0 24 24"><circle cx="16" cy="8" r="6"/><path d="m11 11-9 9v2h5v-3h3v-3l3-3m4-6v1"/></svg>Identity &amp; rotation</a>
+      <a href="#sync"><svg viewBox="0 0 24 24"><path d="M21 5v6h-6M3 19v-6h6M21 11A9 9 0 0 0 5 6m-2 7a9 9 0 0 0 16 5"/></svg>Sync &amp; replay</a>
+      <a href="#vectors"><svg viewBox="0 0 24 24"><path d="M8 3h8m-6 0v7L3 20q0 1 2 1h14q2 0 2-1l-7-10V3M7 15h10"/></svg>Test vectors</a>
+      <h2>Reference</h2>
+      <a href="#compatibility"><svg viewBox="0 0 24 24"><circle cx="5" cy="19" r="1.6"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg>RSS, Atom &amp; bundles</a>
+      <a href="#limits"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.5"/></svg>Limits &amp; security</a>
+    </nav>
+    <main>
+      <section id="overview">
+        <div class="hero">
+          <div class="label"><svg><use href="#radio"/></svg>Wire v1 <b>·</b> 0.1.0 draft</div>
+          <h1>Sideband protocol</h1>
+          <p>A signed feed that lets readers verify who published a story and see exactly how it changed.</p>
+          <div class="links"><a class="primary" href="#quick-start">Quick start <svg><use href="#arrow"/></svg></a><a href="#vectors">Test vectors <svg><use href="#arrow"/></svg></a></div>
+        </div>
+        <h2>One feed, three files</h2>
+        <p>A publisher serves three JSON files from the same directory. The reader pins a public key, checks the latest signed checkpoint, then verifies each new event.</p>
+        <div class="explorer">
+          <div class="files"><div role="group" aria-label="Example files">
+            <button aria-pressed="true" data-file="feed.json">feed.json</button>
+            <button aria-pressed="false" data-file="head.json">head.json</button>
+            <button aria-pressed="false" data-file="events.json">events.json</button>
+          </div><button class="copy" aria-label="Copy selected JSON"><svg><use href="#copy-icon"/></svg><span>Copy</span></button></div>
+          <pre tabindex="0" aria-label="Example JSON"><code id="example">{
+  "name": "Night Radio",
+  "url": "https://radio.example",
+  "pin": "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29",
+  "head": "head.json",
+  "events": "events.json"
+}</code></pre>
+          <div class="caption" aria-live="polite"><span><b>Manifest.</b> Find the publisher’s root key and the two sibling files.</span><a href="#manifest">Field reference <svg><use href="#arrow"/></svg></a></div>
+        </div>
+        <p class="note">This specification targets the <strong>0.1.0</strong> milestone and describes the wire format implemented by <strong>sideband-fm 0.0.6</strong>. The signing prefix is <code>sideband:v1</code>, independent of the package version.</p>
+      </section>
+      <section id="quick-start">
+        <h2>Quick start</h2>
+        <p>Start in a new blog directory, outside the public web root. With Bun installed, create one Markdown post and initialize a publisher.</p>
+        <pre><code>bun add sideband-fm
+bunx sideband-fm init
+mkdir posts
+echo 'Hello, world!' &gt; posts/hello.md</code></pre>
+        <p>Back up <code>.sideband/</code> privately. Move the root secret <code>.sideband/secret</code> offline. Keep the private signer and history in the build project. Never deploy this directory.</p>
+        <h3>Publish a post</h3>
+        <p>Save this as <code>sideband.ts</code>. Replace the example URL with your own.</p>
+        <pre><code>import { sideband } from "sideband-fm";
+
+await sideband({
+  name: "Night Radio",
+  url: "https://radio.example",
+  source: "./posts",
+  output: "./public/sideband",
+});</code></pre>
+        <p>Run <code>bun run sideband.ts</code> and deploy <strong>only the contents of public/</strong>. Share the root public key through a trusted channel. Run <code>bunx sideband-fm identity</code> to inspect it again.</p>
+        <h3>Publish an edit</h3>
+        <p>Edit the same file and rerun the build. Its filename identifies the original post. A changed story appends an <code>amend</code> event. An unchanged build refreshes the head without duplicating posts. Removing a file does not retract the story.</p>
+        <aside><b>Keep the feed fresh.</b> The static publisher issues heads for up to seven days. Rebuild and deploy before expiry, even without edits. A signer nearing expiry can shorten that window.</aside>
+      </section>
+      <section id="discovery">
+        <h2>Discovery</h2>
+        <p>A direct manifest URL skips discovery. For a blog URL the reference reader first looks for a same-origin alternate link in the page’s HTML:</p>
+        <pre><code>&lt;link rel="alternate" type="application/vnd.sideband+json"
+      href="/sideband/feed.json"&gt;</code></pre>
+        <p>Resolve relative links against the page’s base URL. Ignore other origins and embedded credentials. Try the advertised manifest first, then these paths in order:</p>
+        <ol><li><code>/sideband/feed.json</code></li><li><code>/.well-known/sideband.json</code> — a complete manifest, not a redirect.</li><li><code>/public/sideband/feed.json</code> — loopback development only.</li></ol>
+        <p>A manifest path must end in <code>/feed.json</code> or be the well-known path above. Sideband’s link type and well-known path are project conventions. Serve JSON as UTF-8 over HTTPS. Allow the reader origin via CORS on each file and on HTML used for discovery.</p>
+        <p>After confirmation, store the resolved manifest URL and root key. Sync never rediscovers the station, follows a redirect or falls back to unsigned content.</p>
+      </section>
+      <section id="manifest">
+        <h2>Feed manifest</h2>
+        <p><code>feed.json</code> is an unsigned locator. A publisher can move a feed without changing the root key. Do not treat the name, website or a key learned from this file alone as proof of identity.</p>
+        <table><thead><tr><th>Field</th><th>Value and validation</th></tr></thead><tbody>
+          <tr><td>pin</td><td>Ed25519 root public key. Compare with an independently obtained key before pinning. On later syncs, reject a mismatch.</td></tr>
+          <tr><td>head</td><td>Literal string <code>head.json</code>.</td></tr>
+          <tr><td>events</td><td>Literal string <code>events.json</code>.</td></tr>
+          <tr><td>name?</td><td>Display label. Prefer the signed profile when present.</td></tr>
+          <tr><td>url?</td><td>Descriptive website URL. Never use as a routing instruction.</td></tr>
+        </tbody></table>
+        <p>Resolve both filenames as siblings of the manifest. For example, the well-known manifest uses <code>/.well-known/head.json</code> and <code>/.well-known/events.json</code>.</p>
+        <h3>Notation and common types</h3>
+        <p>A trailing <code>?</code> marks an optional field. Omit absent fields. Do not send <code>null</code> except where specified. Signed objects are closed: reject unknown fields, wrong types and missing required keys.</p>
+        <ul><li>Keys and hashes: 32 bytes as 64 lowercase hexadecimal characters. Signatures: 64 bytes as 128 lowercase hexadecimal characters.</li><li>Sequence numbers, targets and timestamps are positive integers no greater than 9,007,199,254,740,991. Times are Unix milliseconds, not seconds.</li><li>Text limits count UTF-16 code units. Use well-formed Unicode. Do not normalize text before verification.</li></ul>
+      </section>
+      <section id="head">
+        <h2>Signed head</h2>
+        <p><code>head.json</code> commits to one exact log prefix. Verify it before requesting events. The signed head is a checkpoint, not a new event.</p>
+        <table><thead><tr><th>Field</th><th>Requirement</th></tr></thead><tbody>
+          <tr><td>feed</td><td>The pinned root public key, never the temporary signer.</td></tr>
+          <tr><td>seq</td><td>Sequence of the last committed event, starting at 1.</td></tr>
+          <tr><td>hash</td><td>SHA-256 link hash of the complete signed event at <code>seq</code>.</td></tr>
+          <tr><td>expires</td><td>Exclusive freshness deadline. Reject live updates when <code>now ≥ expires</code>.</td></tr>
+          <tr><td>grant?</td><td>The same signed <a href="#identity">grant</a> as the final event, or absent for direct root signing.</td></tr>
+          <tr><td>profile?</td><td>Object with <code>name</code> (1–80) and optional <code>url</code> (HTTP or HTTPS, up to 2,048). A signed claim does not prove domain control.</td></tr>
+          <tr><td>signature</td><td>Ed25519 signature in the <code>head</code> domain, by the authorized signer or the root.</td></tr>
+        </tbody></table>
+        <p>To publish, write the event log first and replace the head last. A reader ignores entries beyond the signed sequence. Empty logs have no valid v1 head.</p>
+      </section>
+      <section id="events">
+        <h2>Event log</h2>
+        <p><code>events.json</code> is an ordered JSON array. Event <code>n</code> occupies array index <code>n − 1</code>. Every event is immutable, including a correction or retraction.</p>
+        <table><thead><tr><th>Field</th><th>Requirement</th></tr></thead><tbody>
+          <tr><td>feed</td><td>Pinned root key, identical throughout the log.</td></tr>
+          <tr><td>seq</td><td>Exactly the preceding sequence plus one. Start at 1.</td></tr>
+          <tr><td>prev</td><td><code>null</code> only at sequence 1; otherwise the previous signed event’s link hash.</td></tr>
+          <tr><td>time</td><td>Publisher-supplied timestamp. Replay by sequence, not by time.</td></tr>
+          <tr><td>payload</td><td>One of the five closed objects below.</td></tr>
+          <tr><td>grant?</td><td>Full root-signed grant on every delegated event. Never infer it from the previous event.</td></tr>
+          <tr><td>signature</td><td>Ed25519 signature in the <code>event</code> domain.</td></tr>
+        </tbody></table>
+        <h3>Payloads and effects</h3>
+        <p>Every payload contains a case-sensitive <code>type</code> string and only the extra fields listed here.</p>
+        <table><thead><tr><th>Type</th><th>Extra fields and effect</th></tr></thead><tbody>
+          <tr><td>post</td><td><code>story</code> — create a post identified by this event’s sequence.</td></tr>
+          <tr><td>amend</td><td><code>target</code>, <code>story</code> — replace the entire story of the original live post. Preserve earlier versions.</td></tr>
+          <tr><td>retract</td><td><code>target</code> — remove a post from the live view. A later amendment cannot restore it.</td></tr>
+          <tr><td>move</td><td><code>host</code> — HTTPS URL, up to 512 characters. Direct root only. Record a hint; never automatically follow it.</td></tr>
+          <tr><td>rotate</td><td>No extra fields. Establish the new grant at its exact starting sequence after event 1.</td></tr>
+        </tbody></table>
+        <p>A target references a <strong>post</strong>, not its latest amendment. An amendment or retraction targeting a missing post has no effect on replay. The event still occupies its sequence.</p>
+      </section>
+      <section id="stories">
+        <h2>Story fields</h2>
+        <p>A <code>story</code> is a complete snapshot, not a patch. All fields except the image are required, even if a reader does not use them.</p>
+        <pre><code>{
+  "title": "First transmission",
+  "summary": "Hello, world!",
+  "body": "Hello, world!",
+  "minutes": 1,
+  "topic": "Tech",
+  "art": 0,
+  "clue": false
+}</code></pre>
+        <table><thead><tr><th>Field</th><th>Accepted values</th></tr></thead><tbody>
+          <tr><td>title</td><td>Plain text, 1–200 code units.</td></tr>
+          <tr><td>summary</td><td>Plain text, 1–400.</td></tr>
+          <tr><td>body</td><td>Plain text, 1–12,000. Never render as trusted HTML.</td></tr>
+          <tr><td>minutes</td><td>Integer from 1 to 60.</td></tr>
+          <tr><td>topic</td><td>One of <code>Culture</code>, <code>Nature</code>, <code>Design</code>, <code>Tech</code>.</td></tr>
+          <tr><td>art</td><td>Integer from 0 to 11. Use 0 for ordinary posts; only demo feeds use bundled covers.</td></tr>
+          <tr><td>clue</td><td>Boolean. Use <code>false</code> for ordinary posts.</td></tr>
+          <tr><td>image?</td><td>Object containing exactly <code>type</code>, <code>alt</code> and <code>data</code>, all strings.</td></tr>
+        </tbody></table>
+        <p>For an image use <code>image/png</code>, <code>image/jpeg</code> or <code>image/webp</code>. Alt text may be empty, up to 300 code units. Encode up to 192 KiB as standard Base64 (1–262,144 characters with at most two trailing <code>=</code> signs). Do not include a data URL prefix. Omit the image to remove it in a new revision.</p>
+      </section>
+      <section id="signing">
+        <h2>Signing &amp; hashing</h2>
+        <p>Use Ed25519 for signatures and SHA-256 for event links. The four operations share a byte encoding but have different domain labels. Never sign a pretty-printed JSON document or the transmitted file bytes.</p>
+        <h3>Canonical JSON</h3>
+        <ol>
+          <li>Validate the object against its closed schema. Signed objects contain no arrays, floats or arbitrary field names. The outer event log array is never signed as a unit.</li>
+          <li>Sort each object’s ASCII field names in ascending ordinal order, recursively. Encode keys and primitive values as ECMAScript <code>JSON.stringify</code> does. Use decimal integers and lowercase <code>true</code>, <code>false</code> and <code>null</code>.</li>
+          <li>Join keys and values with <code>:</code> and members with <code>,</code> inside braces. No additional whitespace, BOM, trailing newline or Unicode normalization.</li>
+        </ol>
+        <pre><code>bytes(domain, object) = UTF8(
+  "sideband:v1:" + domain + U+0000 + canonical(object)
+)</code></pre>
+        <p><code>U+0000</code> is one zero byte. It is not the printable characters backslash and zero. For signatures, remove <strong>only the outer signature</strong>. A nested grant retains its own signature.</p>
+        <table><thead><tr><th>Domain</th><th>Operation</th></tr></thead><tbody>
+          <tr><td>grant</td><td>Root signs the grant without its signature.</td></tr>
+          <tr><td>event</td><td>Authorized signer signs the event without its signature.</td></tr>
+          <tr><td>head</td><td>Authorized signer signs the checkpoint without its signature.</td></tr>
+          <tr><td>link</td><td>SHA-256 of the entire signed event, <strong>including</strong> its signature. Encode the digest as lowercase hex.</td></tr>
+        </tbody></table>
+        <p>Sign the encoded bytes directly, not their hex representation or a prehash. The reference verifier uses <code>@noble/curves</code> with <code>zip215: false</code>. Decode key and signature hex before verification.</p>
+      </section>
+      <section id="identity">
+        <h2>Identity &amp; rotation</h2>
+        <p>The root is the feed’s permanent identity. A v1 event or head without a grant must verify directly against that root. With a grant, first verify the root’s signature on the grant, then verify the object using the authorized publishing key.</p>
+        <h3>Grant fields</h3>
+        <table><thead><tr><th>Field</th><th>Requirement</th></tr></thead><tbody>
+          <tr><td>feed</td><td>Must equal the pinned root.</td></tr>
+          <tr><td>key</td><td>Ed25519 publishing public key, distinct from the root.</td></tr>
+          <tr><td>start</td><td>First authorized event sequence.</td></tr>
+          <tr><td>prev</td><td>Hash of the event before <code>start</code>; <code>null</code> if and only if <code>start = 1</code>.</td></tr>
+          <tr><td>issued</td><td>Inclusive start of authorization in Unix milliseconds.</td></tr>
+          <tr><td>expires</td><td>Exclusive end. Duration must be positive and no longer than 7,776,000,000 ms (90 days).</td></tr>
+          <tr><td>signature</td><td>Root signature in the <code>grant</code> domain.</td></tr>
+        </tbody></table>
+        <h3>Transition rules</h3>
+        <ul>
+          <li>A delegated event requires <code>seq ≥ grant.start</code> and <code>issued ≤ time &lt; expires</code>. At the start sequence its <code>prev</code> must equal the grant’s <code>prev</code>.</li>
+          <li>For a fresh grant starting at 1, publish a normal first event. A grant starting after 1 requires a <code>rotate</code> event exactly at its start and nowhere else. That event is signed by the <strong>new</strong> key.</li>
+          <li>Compare grants by their signatures. A change after the first event requires that rotation boundary and a different publishing key. Never revert to direct root signing after delegation. A delegate cannot issue a grant or sign a move.</li>
+          <li>A delegated head requires <code>grant.start ≤ head.seq</code> and <code>grant.issued &lt; head.expires ≤ grant.expires</code>. For live verification the grant must already have been issued and the head must still be fresh.</li>
+        </ul>
+        <h3>Rotate a published feed</h3>
+        <p>Back up the last trusted history and stop builds. Run the preinstalled CLI on a trusted machine with that history. The root argument is a path, never a secret on the command line.</p>
+        <pre><code>bunx sideband-fm identity
+bunx sideband-fm rotate --root /path/to/offline/secret</code></pre>
+        <p>Transfer only the new private <code>signer.json</code> securely to the build project if working offline. Rebuild and deploy. Readers retain the same pin. Upgrade readers before migrating an older root-only feed. Do not initialize a second identity.</p>
+      </section>
+      <section id="sync">
+        <h2>Sync &amp; replay</h2>
+        <p>Start with a pinned root and an empty log or a previously verified prefix. Treat every update as a transaction. The following steps are required for live verification.</p>
+        <ol>
+          <li><b>Check the head.</b> Validate its fields, root, grant if present, signature and expiry. Reject a sequence lower than the local length. If the grant changed, its start must be beyond the cached tip.</li>
+          <li><b>Read the suffix.</b> Request exactly the events after the cached prefix through the target sequence. Reject short or oversized batches. The reference callback pulls at most 128 events per batch.</li>
+          <li><b>Check every event.</b> Validate the schema, signer authorization and signature. Match the root, next sequence, previous hash and grant transition. Do not require old grants to be valid today.</li>
+          <li><b>Match the tip.</b> The last event’s link hash must equal the head hash, and its grant signature must match the head’s, including absence. Check this even when no events were fetched.</li>
+          <li><b>Commit once.</b> Store the checked prefix and head together. Replay in sequence order. On any failure discard the staged suffix and keep the last verified copy.</li>
+        </ol>
+        <h3>Reference library</h3>
+        <pre><code>import { sync, replay } from "sideband-fm";
+
+// pin is trusted; prefix was verified on an earlier sync.
+const log = await sync(pin, prefix, head, async (after, limit) =&gt;
+  events.slice(after, after + limit)
+);
+const { posts } = replay(log);</code></pre>
+        <p>The static reader downloads <code>events.json</code> when needed and slices it locally. Incremental verification does not imply incremental HTTP transfer. Reverify a disk cache before using it. An expired checkpoint may describe offline history but cannot authorize a fresh update.</p>
+        <aside><b>Same length, different hash?</b> Reject the conflicting checkpoint. Do not reset the pin, erase history or accept a shorter log to make a sync succeed.</aside>
+      </section>
+      <section id="vectors">
+        <h2>Test vectors</h2>
+        <p>Use the exact <a href="./vectors.json" download>example JSON</a> from the overview to check another implementation. The outer object packages three files, a fixed verification clock and expected hashes. It is not a fourth wire file.</p>
+        <div class="test-box">
+          <div class="label"><svg><use href="#radio"/></svg>Night Radio · reference log</div>
+          <ol class="timeline"><li><b>01</b> Post</li><li><b>02</b> Rotate</li><li><b>03</b> Amend</li></ol>
+          <div class="links"><button id="run" class="primary" disabled>Run checks <svg><use href="#check"/></svg></button><a href="./vectors.json" download>Download JSON <svg><use href="#arrow"/></svg></a></div>
+          <p id="status" role="status">Checks use the fixture clock and browser Web Crypto, not a live feed.</p>
+        </div>
+        <p>For this fixture only, treat <code>feed.json.pin</code> as trusted and use <code>verifyAt = 1767225604000</code>. The first event is root-signed. Event 2 starts the delegated period. Event 3 replaces post 1. Replay yields one live story with two versions.</p>
+        <h3>Expected final link hash</h3>
+        <pre><code id="expected-hash">dbb75f02850de14b521afe9de7684247109bff940790619067ea2b3817f4d484</code></pre>
+        <p>Also check rejection: change a story character without re-signing, omit event 2, or verify at the head’s exact expiry. Each update must fail without changing stored history.</p>
+      </section>
+      <section id="compatibility">
+        <h2>RSS, Atom &amp; bundles</h2>
+        <h3>Unsigned subscriptions</h3>
+        <p>RSS 2.0 and Atom are separate inputs, not Sideband wire formats. The reader prefers Sideband during discovery. It can subscribe directly to XML feeds with an explicit unsigned label. Never silently downgrade a pinned station.</p>
+        <p>A publisher may use <code>sideband({ source: "./rss.xml", output: "./public/sideband" })</code> to sign an attributed copy. The importer’s key proves who signed the copy, not who wrote the original. The event timestamp records import time.</p>
+        <h3>Offline bundles</h3>
+        <p>The reference reader exports <code>{ "format": "sideband-1", "signals": […] }</code>. Each signal is a nonempty array of signed revisions: one post followed by amendments to that original sequence, in increasing order and from the same feed.</p>
+        <p>Validate each standalone signature and its grant. Reject conflicts with known history and known retired keys. A bundle can omit intermediate events, including rotation markers. It cannot prove continuity, completeness, current authorization or absence of a later retraction. Never use a bundle as a sync checkpoint.</p>
+      </section>
+      <section id="limits">
+        <h2>Limits &amp; security</h2>
+        <p>These are operational limits in the reference implementation, not additional signed fields.</p>
+        <table><thead><tr><th>Resource</th><th>Reference limit</th></tr></thead><tbody>
+          <tr><td>Reader response</td><td>2,000,000 bytes after decompression. No credentials or redirects. Request timeout: 10 seconds.</td></tr>
+          <tr><td>Static sync</td><td>2,048 new events per refresh, including first sync. The log still has to fit in the response limit.</td></tr>
+          <tr><td>Bundle</td><td>2,000,000 UTF-8 bytes, 1–100 signals and 1–50 revisions per signal.</td></tr>
+          <tr><td>XML input</td><td>2,000,000 UTF-8 bytes, 500 distinct entries. No DTDs or entity declarations.</td></tr>
+          <tr><td>Transport</td><td>HTTPS. Development HTTP only on <code>localhost</code> or <code>127.0.0.1</code>.</td></tr>
+        </tbody></table>
+        <h3>What signatures cannot prove</h3>
+        <p>Signatures authenticate specific bytes under a key. They do not prove truth, legal identity or an independently observed publication time. A retraction cannot erase existing copies.</p>
+        <p>A reader that has observed a rotation rejects the old signer. An isolated reader can still be shown a fork by a compromised, unexpired key. There is no global witness or root replacement mechanism in v1. If the root is compromised, establish a new identity and ask readers to confirm it independently.</p>
+      </section>
+      <footer><a href="#overview">Back to overview ↑</a><a href="https://github.com/skorotkiewicz/sideband-fm">Source on GitHub ↗</a></footer>
+    </main>
+  </div>
+  <dialog id="search" aria-label="Search documentation">
+    <form method="dialog"><svg><use href="#search-icon"/></svg><input type="search" autocomplete="off" placeholder="Search the specification…" aria-label="Search terms"><button>Esc</button></form>
+    <div id="results"></div>
+  </dialog>
+</body>
+</html>

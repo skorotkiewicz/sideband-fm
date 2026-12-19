@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 258" fill="none">
+  <defs>
+    <pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".92" fill="#16151b" opacity=".55"/></pattern>
+    <pattern id="shade" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><path d="M0 0v5" stroke="#201e25" stroke-width="2"/></pattern>
+    <path id="pine" d="M0 0l-4 18h2l-5 15h3l-5 16h6l-7 15h20L3 49h6L4 33h3L2 18h2z"/>
+    <path id="spark" d="M0-15Q1-1 10 0Q1 1 0 15Q-1 1-10 0Q-1-1 0-15"/>
+    <path id="hill" d="M-10 258l51-26 26-9 12-10 32-13 9-10 27-9 23 10 54-19 18-11 24 6 13-2 28 16 31 11 67-30v98H-10z"/>
+    <g id="beam" stroke="#1c1a21" stroke-width="3.5" stroke-linecap="round">
+      <path d="M-20-17a26 26 0 0 0 0 34M-32-26a41 41 0 0 0 0 52M-44-35a56 56 0 0 0 0 70"/>
+    </g>
+  </defs>
+  <circle cx="244" cy="150" r="96" fill="#ffda53" stroke="#1c1a21" stroke-width="2.5"/>
+  <path d="M161 104h54m-4 0h38m31 8h52M155 120h25m-36 11h79m76 0h45m-117 12h114m-196 0h32" stroke="#fff8e4" stroke-width="2.4"/>
+  <g stroke="#1c1a21" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M385 121h-85c-1-10 7-14 16-13 0-19 28-23 32-5 10-7 25 0 24 12q9-2 13 6zM64 161h90q0-12-17-12c-3-15-23-15-30-4q-18-6-21 7-18-2-22 9z" fill="#fff9e8"/>
+    <path d="M43 169h28m11 0h35M351 129h31M94 133h17"/>
+    <path d="M84 226l25-18 25-8 39-41 19 14 29-19 18-26 17 20 9-5 31 22 17-11 12 4 38-23 37 15v108H84z" fill="#f5efe4"/>
+    <path d="M84 226l25-18 25-8 39-41 19 14 29-19 18-26 17 20 9-5 31 22 17-11 12 4 38-23 37 15v108H84z" fill="url(#dots)"/>
+    <path d="M239 128l-5 33-14 5-7 13-23 5 31-30zM363 135l-5 13-25 16-9 15-12-8-32 19 16-25 17-11 12 4z" fill="#26222d"/>
+    <use href="#hill" fill="#9584d3"/><use href="#hill" fill="url(#shade)"/>
+  </g>
+  <g transform="translate(214 65)">
+    <use href="#beam"/><use href="#beam" transform="scale(-1 1)"/>
+    <g stroke="#19181d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0v27m-5 6-84 159M5 33l84 159" stroke-width="1.5"/>
+      <path d="M-40 174L-5 22H5l35 152z" fill="#fff4da"/>
+      <path d="M0 22v158M-5 22l16 27h-22l27 24h-32l38 26h-44l50 27h-56l63 30h-70M5 22l-16 27 27 24-38 26 50 27-63 30"/>
+      <path d="M-11 28h22M-23 76h46M-34 129h68" stroke-width="6"/>
+      <path d="M0 20V4" stroke-width="5"/><circle r="10" fill="#faf8eb"/><circle r="4" fill="#1c1a21"/>
+    </g>
+  </g>
+  <g fill="#19181d">
+    <use href="#spark" transform="translate(122 48)"/><use href="#spark" transform="translate(314 30) scale(.8)"/><use href="#spark" transform="translate(352 74) scale(.45)"/><use href="#spark" transform="translate(77 110) scale(.55)"/>
+    <path d="M0 258q85-20 133-30l72-17 63 8 55-16 80-19v74H0z"/>
+    <use href="#pine" transform="translate(67 213) scale(.7)"/><use href="#pine" transform="translate(84 209) scale(.8)"/><use href="#pine" transform="translate(105 182) scale(1.3)"/><use href="#pine" transform="translate(124 194) scale(1.1)"/><use href="#pine" transform="translate(143 180)"/><use href="#pine" transform="translate(162 207) scale(.6)"/>
+    <use href="#pine" transform="translate(293 173) scale(.9)"/><use href="#pine" transform="translate(310 179)"/><use href="#pine" transform="translate(328 154) scale(1.4)"/><use href="#pine" transform="translate(350 169) scale(1.3)"/><use href="#pine" transform="translate(374 136) scale(1.7)"/><use href="#pine" transform="translate(396 152) scale(1.55)"/>
+  </g>
+</svg>
