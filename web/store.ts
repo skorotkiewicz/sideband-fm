@@ -18,11 +18,16 @@ const unsigned = new Map<number, CachedEntry[]>();
 const cache = new Map<number, Snapshot>();
 const pins: string[] = JSON.parse(localStorage.getItem('pins') ?? '[]');
 
-// Keep stable numeric IDs for follows, history and bookmarks, even after an unfollow.
-const sources: (Source | XmlSource)[] = JSON.parse(localStorage.getItem('subscriptions') ?? '[]');
-export const stations = [...demos, ...sources.map((s) => s.name)];
+// Article IDs start with the station index. Leave empty slots on removal;
+// never renumber other stations or reuse a forgotten station's ID.
+const sources: (Source | XmlSource | null)[] = JSON.parse(localStorage.getItem('subscriptions') ?? '[]');
+export const stations = [...demos, ...sources.map((s) => s?.name)];
+export function stationSource(station: number) {
+  return sources[station - demos.length];
+}
+
 export function pinnedStation(pin: string) {
-  const index = sources.findIndex((s) => 'pin' in s && s.pin === pin);
+  const index = sources.findIndex((s) => s && 'pin' in s && s.pin === pin);
   return index < 0 ? pins.indexOf(pin) : demos.length + index;
 }
 
@@ -46,6 +51,35 @@ function register(source: Source | XmlSource) {
   return stations.push(source.name) - 1;
 }
 
+type Library = {
+  following: number[];
+  saved: string[];
+  history: string[];
+  readRevisions: Record<string, number>;
+};
+
+export function removeStation(station: number, library: Library): Library {
+  const source = stationSource(station);
+  if (!source) throw new Error('Only added stations can be removed.');
+  const keep = (id: string) => !id.startsWith(`${station}-`);
+  const next = {
+    following: library.following.filter((i) => i !== station),
+    saved: library.saved.filter(keep),
+    history: library.history.filter(keep),
+    readRevisions: Object.fromEntries(Object.entries(library.readRevisions).filter(([id]) => keep(id))),
+  };
+  const offset = station - demos.length;
+  localStorage.setItem('subscriptions', JSON.stringify(sources.with(offset, null)));
+  localStorage.removeItem('pin' in source ? source.pin : `xml:${source.url}`);
+  for (const [key, value] of Object.entries(next)) localStorage.setItem(key, JSON.stringify(value));
+  sources[offset] = null;
+  stations[station] = undefined;
+  cache.delete(station);
+  unsigned.delete(station);
+  integrityWarnings.delete(station);
+  return next;
+}
+
 function commitXml(station: number, feed: XmlFeed) {
   const { entries, changes } = mergeEntries(feed.entries, unsigned.get(station));
   localStorage.setItem(`xml:${feed.url}`, JSON.stringify(entries));
@@ -55,8 +89,8 @@ function commitXml(station: number, feed: XmlFeed) {
 
 export async function preview(raw: string) {
   const manifest = await discoverFeed(raw);
-  const offset = sources.findIndex((s) => s.url === manifest.url);
-  const known = sources[offset];
+  const offset = sources.findIndex((s) => s?.url === manifest.url);
+  const known = sources[offset] ?? undefined;
   if ('format' in manifest) {
     if (known && (!('format' in known) || known.format !== manifest.format))
       throw new Error('Station format changed.');
@@ -109,7 +143,7 @@ export function signals() {
     }
   }
   for (const [station, entries] of unsigned) {
-    const source = sources[station - demos.length];
+    const source = stationSource(station);
     if (!source || !('format' in source)) continue;
     for (const entry of entries)
       all.push({
@@ -132,7 +166,7 @@ export function signals() {
 // Verify disk data too. An expired checkpoint can be read offline, never used as a fresh head.
 export async function restore() {
   for (const [station] of stations.entries()) {
-    const source = sources[station - demos.length];
+    const source = stationSource(station);
     if (source && 'format' in source) {
       const saved = localStorage.getItem(`xml:${source.url}`);
       if (saved) unsigned.set(station, cachedEntries.parse(JSON.parse(saved)));
@@ -144,7 +178,7 @@ export async function restore() {
     if (!saved) continue;
     const { head, log } = JSON.parse(saved);
     const checked = await sync(pin, [], head, async (i, n) => log.slice(i, i + n), 0);
-    remember(station, { head, log: checked });
+    if (stationSource(station) === source) remember(station, { head, log: checked });
   }
 }
 
@@ -154,37 +188,38 @@ export async function refresh(following: number[]) {
   const jobs = [refreshDemos()];
   for (const [offset, source] of sources.entries()) {
     const station = demos.length + offset;
-    if (!following.includes(station)) continue;
-    if ('format' in source) {
-      const saved = unsigned.get(station);
-      jobs.push(
-        readXml(source.url).then((feed) => {
-          if (feed.format !== source.format) throw new Error('Station format changed.');
-          return unsigned.get(station) === saved ? commitXml(station, feed) : 0;
-        }),
-      );
-      continue;
-    }
-    const current = cache.get(station);
-    jobs.push(
-      loadFeed(source.url, source, current)
-        .catch((error: unknown) => {
-          const reason = integrityReason(error);
-          if (reason) integrityWarnings.set(station, reason);
-          throw error;
-        })
-        .then(({ snapshot }) => {
-          if (cache.get(station) !== current) return 0;
-          commit(station, snapshot);
-          integrityWarnings.delete(station);
-          return snapshot.log.length - (current?.log.length ?? 0);
-        }),
-    );
+    if (!source || !following.includes(station)) continue;
+    jobs.push(refreshStation(station, source));
   }
   const results = await Promise.allSettled(jobs);
   const failure = results.find((r) => r.status === 'rejected');
   if (failure) throw failure.reason;
   return results.reduce((sum, r) => sum + (r.status === 'fulfilled' ? r.value : 0), 0);
+}
+
+async function refreshStation(station: number, source: Source | XmlSource) {
+  // Removing a station while a request is in flight must discard both its
+  // response and any errors, even if it had no cached articles yet.
+  try {
+    if ('format' in source) {
+      const saved = unsigned.get(station);
+      const feed = await readXml(source.url);
+      if (stationSource(station) !== source || unsigned.get(station) !== saved) return 0;
+      if (feed.format !== source.format) throw new Error('Station format changed.');
+      return commitXml(station, feed);
+    }
+    const current = cache.get(station);
+    const { snapshot } = await loadFeed(source.url, source, current);
+    if (stationSource(station) !== source || cache.get(station) !== current) return 0;
+    commit(station, snapshot);
+    integrityWarnings.delete(station);
+    return snapshot.log.length - (current?.log.length ?? 0);
+  } catch (error) {
+    if (stationSource(station) !== source) return 0;
+    const reason = integrityReason(error);
+    if (reason && 'pin' in source) integrityWarnings.set(station, reason);
+    throw error;
+  }
 }
 
 async function refreshDemos() {

@@ -40,6 +40,7 @@ import {
   BookmarkCheck,
   Rewind,
   ShieldAlert,
+  Trash2,
 } from 'lucide';
 import { feedUrl } from './feed';
 import { bundle, openBundle } from '../bundle';
@@ -48,9 +49,11 @@ import {
   pinnedStation,
   preview,
   refresh,
+  removeStation,
   restore,
   signals,
   stationIdentity,
+  stationSource,
   stations,
   type Signal,
 } from './store';
@@ -96,6 +99,7 @@ const icons = {
   marked: BookmarkCheck,
   rewind: Rewind,
   warning: ShieldAlert,
+  trash: Trash2,
 };
 type Icon = keyof typeof icons;
 function svg(nodes: IconNode, size: number, name: string) {
@@ -123,7 +127,7 @@ const pages = { home: 'All signals', saved: 'Saved', history: 'Reading history',
 const topics = ['Any', 'Culture', 'Tech', 'Nature', 'Design'];
 const read = <T>(key: string, fallback: T): T => JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback;
 const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
-let following = read('following', [0, 1, 2, 3, 4]);
+let following = read('following', [0, 1, 2, 3, 4]).filter((i) => stations[i] !== undefined);
 let history = read<string[]>('history', []);
 let readRevisions = read<Record<string, number>>('readRevisions', {});
 const revision = (s: Signal) => s.unsigned?.revision ?? s.versions.at(-1)!.seq;
@@ -334,6 +338,21 @@ function publisherIdentity(station: number) {
   );
 }
 
+function confirmRemoval(i: number) {
+  const source = stationSource(i);
+  if (!source) return;
+  modal(
+    'Remove station?',
+    `<p><b>${esc(stations[i]!)}</b></p><code>${esc(source.url)}</code>
+     <p>This permanently deletes this station’s cached articles, bookmarks and reading history from this browser.</p>
+     ${'pin' in source ? '<p>Its pinned publisher key and verified history will also be forgotten. Confirm the key again if you resubscribe.</p>' : ''}
+     ${action('stations', 'Cancel', 'secondary wide')}
+     ${action('forget:' + i, icon('trash', 17) + 'Remove permanently', 'primary wide danger')}`,
+    'trash',
+  );
+  $<HTMLButtonElement>('dialog [data-action="stations"]').focus();
+}
+
 function stationManager() {
   modal(
     'Tune in',
@@ -345,10 +364,19 @@ function stationManager() {
     </form>
     <h3>Stations</h3>` +
       stations
-        .map(
-          (name, i) =>
-            `<div class="selection">${stationIcon(i)}<span class="station-name">${esc(name)}</span>${stationIdentity(i) ? tool('identity:' + i, 'Publisher identity', 'print', 18, 'identity') : ''}${action('follow:' + i, following.includes(i) ? icon('check', 16) + 'Following' : '+ Follow', following.includes(i) ? 'secondary' : 'primary')}</div>`,
-        )
+        .map((name, i) => {
+          if (name === undefined) return '';
+          const on = following.includes(i);
+          const source = stationSource(i);
+          return `<div class="selection${source ? ' added' : ''}">
+            ${stationIcon(i)}<span class="station-name">${esc(name)}</span>
+            <div class="station-tools">
+              ${stationIdentity(i) ? tool('identity:' + i, 'Publisher identity', 'print', 18, 'identity') : ''}
+              ${source ? tool('remove:' + i, `Remove ${esc(name)}`, 'trash', 17, 'remove') : ''}
+              ${action('follow:' + i, on ? icon('check', 16) + 'Following' : '+ Follow', on ? 'secondary' : 'primary')}
+            </div>
+          </div>`;
+        })
         .join(''),
     'home',
   );
@@ -607,6 +635,33 @@ document.addEventListener('click', (e) => {
     case 'stations':
       stationManager();
       break;
+    case 'remove':
+      confirmRemoval(Number(arg));
+      break;
+    case 'forget': {
+      const n = Number(arg);
+      if (!stationSource(n)) return;
+      try {
+        ({ following, saved, history, readRevisions } = removeStation(n, {
+          following,
+          saved,
+          history,
+          readRevisions,
+        }));
+      } catch {
+        toast('Could not remove this station. Check browser storage.');
+        return;
+      }
+      if (page === `station:${n}`) page = 'home';
+      reading = '';
+      track = -1;
+      items = signals();
+      remix();
+      render();
+      stationManager();
+      toast('Station removed');
+      break;
+    }
     case 'follow': {
       const n = Number(arg);
       following = following.includes(n) ? following.filter((i) => i !== n) : [...following, n];

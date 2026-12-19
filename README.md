@@ -106,6 +106,10 @@ The local reader sends feed URLs to `POST /api/fetch-feed` on its own loopback B
 - **Local testing:** enter `127.0.0.1:3002` or `localhost:3001`. HTTP previews are restricted to `127.0.0.1` and `localhost` on ports `3001,3002` by default. Only the standard Sideband files and XML paths below are accessible, not the local homepage or arbitrary files. Serve only your blog’s `public/` directory to keep the signing key private.
 - **Other preview ports:** restart the reader with `SIDEBAND_PREVIEW_PORTS=3001,3002,4321 bun start`. This list replaces the defaults; set it to an empty string to disable local previews.
 
+### Unfollow or remove a station
+
+Open **Stations → +**. Click **Following** to stop syncing but keep the station and its data. To forget a station you added, click its trash icon, check the name and URL, then choose **Remove permanently**. This clears its cached articles, bookmarks and reading history from this browser. For Sideband, it also forgets the pinned root and verified history, so confirm the key again if you resubscribe. Built-in demo stations can only be unfollowed.
+
 ### Read RSS and Atom directly
 
 In **Stations → +**, enter a direct RSS or Atom URL, or a blog URL. Choose **Check feed → Subscribe**. No signing key or conversion is required. Blog discovery prefers Sideband, then checks same-origin RSS/Atom `<link rel="alternate">` tags and `/rss.xml`, `/atom.xml`, `/feed.xml`. A signed subscription never switches to XML on sync.

@@ -1572,11 +1572,36 @@ summary {
   text-decoration: none;
 }
 
-.selection button.identity {
-  margin-left: auto;
-  padding: 0 6px;
+.station-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.station-tools .icon {
+  padding: 0;
+}
+.station-tools .identity {
   color: #6048be;
 }
-.selection .identity + button {
-  margin-left: 0;
+.station-tools .remove {
+  color: var(--muted);
+}
+.station-tools .remove:is(:hover, :focus-visible) {
+  color: #a32727;
+  background: #fae4df;
+}
+.primary.danger {
+  background: #a32727;
+  border-color: #a32727;
+}
+.primary.danger:hover {
+  background: #851c1c;
+}
+@media (max-width: 420px) {
+  .selection.added {
+    flex-wrap: wrap;
+  }
+  .added .station-name {
+    flex: 1 0 75%;
+  }
 }
