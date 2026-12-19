@@ -69,6 +69,29 @@ Hi!
 
 Run the publisher again and sync the reader. The first standalone image is the cover in the list and the article. Its bytes and alt text are part of the signed story, so changing only the image creates an amendment. Use a simple filename without spaces, not a URL, symlink or parent path. Images are embedded in `events.json`; the current reader limits the entire log to 2 MB, including old revisions. Older readers with a strict text-only schema must be updated before they can verify stories with images.
 
+### Hide clues in Markdown
+
+Put this YAML block at the very top of a post. `clue: true` is the only required setting.
+
+```md
+---
+title: The forgotten transmission
+clue: true
+hint: Listen for the last train
+encore: The station clock stopped at 03:17.
+---
+
+At midnight the platform radio came to life.
+```
+
+- **Solo hunt:** mark three different posts on your blog. Leave out `frequency` on all three.
+- **Shared hunt:** add `frequency: midnight-radio` inside the block. Three different Sideband publishers use that same name. Each verified root counts once, even across multiple posts or a key rotation. Names are public labels, not proof of collaboration. Use 1–48 lowercase letters, digits and single internal hyphens.
+- **Hints and rewards:** `hint` (up to 120 characters) replaces the article title in the hint list. `encore` (up to 1,000 characters) contributes a bonus message shown with its authoring station after three finds. Without a custom reward the reader shows a short bonus story. Quote YAML strings containing `: ` or `#`.
+
+Rebuild the feed, deploy, then sync. Open **Secret frequency** in the sidebar to choose a hunt. Opening a clue article counts automatically. Progress uses local reading history; clearing it resets every hunt. Removing a station removes its contributions. The built-in demo hunt stays separate. Set `clue: false` to retire a clue in a signed edit.
+
+**For fun, not secrecy:** the hint and reward are public signed text, not encrypted. Wire v1 keeps the `clue` boolean and stores optional details in a footer in `story.body`. Older readers may display the footer. The 12,000-character body limit includes it. Custom publishers can set `clue: true` with `body: clueBody(text, { frequency, hint, encore })`; after verification, use `splitClue(story)` to read `{ body, details }` without modifying the signed event.
+
 ### Import an existing RSS or Atom feed
 
 To publish a signed copy of your own feed, initialize once as above, then pass a **local XML file** or a **direct HTTPS feed URL** instead of the Markdown directory:

@@ -42,6 +42,7 @@ import {
   ShieldAlert,
   Trash2,
 } from 'lucide';
+import { splitClue } from '../clue';
 import { feedUrl } from './feed';
 import { bundle, openBundle } from '../bundle';
 import {
@@ -57,6 +58,7 @@ import {
   stations,
   type Signal,
 } from './store';
+import { frequencies, huntId, type Hunt } from './hunts';
 import { mixtape } from './mix';
 import { esc, hasUpdate, mountRewind, proofDetails } from './rewind';
 
@@ -149,7 +151,13 @@ let syncing = false,
   status = 'Syncing';
 const followed = () => items.filter((s) => following.includes(s.station));
 const find = (id: string) => items.find((s) => s.id === id)!;
-const clues = () => items.filter((s) => s.clue && history.includes(s.id));
+let tuned = '';
+let hunts = frequencies(items, history, readRevisions);
+function huntName(id: string) {
+  if (id === 'demo') return 'Sideband demo';
+  if (id.startsWith('shared:')) return '#' + id.slice(7);
+  return stations[Number(id.slice(5))]!;
+}
 const minutes = (m: Signal[]) => m.reduce((n, s) => n + s.minutes, 0);
 const date = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 let timer: ReturnType<typeof setTimeout>;
@@ -170,7 +178,13 @@ function age(time: number) {
 function renderSide() {
   const chosen = (id: string) => (!input.value && id === page ? 'nav-item active' : 'nav-item');
   const count = (arr: Signal[]) => arr.filter(needsReading).length || '';
-  const collected = clues().length;
+  hunts = frequencies(items, history, readRevisions);
+  if (!hunts.has(tuned)) {
+    const clues = new Map(items.filter((s) => s.clue).map((s) => [s.id, huntId(s)]));
+    const latest = history.find((id) => clues.has(id));
+    tuned = (latest && clues.get(latest)) || 'demo';
+  }
+  const collected = hunts.get(tuned)!.count;
   $('aside').innerHTML = `
     <nav aria-label="Library">
       <h3>Library</h3>
@@ -191,6 +205,7 @@ function renderSide() {
     </nav>
     <button class="secret" data-action="secret">
       <span class="secret-top">${icon('gem', 19)}Secret frequency</span>
+      ${hunts.size > 1 ? `<small>${esc(huntName(tuned))} · ${hunts.size} hunts</small>` : ''}
       <span class="progress">${[1, 2, 3].map((n) => `<i class="${collected >= n ? 'filled' : ''}"></i>`).join('')}</span>
       <span>${collected < 3 ? `${collected} of 3 clues collected ${icon('lock', 14)}` : `Encore unlocked ${icon('next', 16)}`}</span>
     </button>`;
@@ -489,11 +504,14 @@ function article(s: Signal, index = -1) {
   write('readRevisions', readRevisions);
   reading = s.id;
   track = index;
-  const found = s.clue && !history.includes(s.id);
+  const id = huntId(s);
+  const before = id ? (hunts.get(id)?.count ?? 0) : 0;
+  if (id) tuned = id;
   history = [s.id, ...history.filter((id) => id !== s.id)];
   write('history', history);
   render();
   document.body.append($('#toast'));
+  const collected = hunts.get(tuned)!.count;
   dialog.className = 'reader';
   dialog.innerHTML = `<div class="reader-top">${index < 0 ? byline(s) : `<b>${icon('tape')} Daily Mixtape · ${index + 1} / ${mix.length}</b>`}${bookmark(s)}${close}</div>
     ${s.cover ? `<img class="reader-art" src="${s.cover}" alt="${esc(s.image?.alt ?? '')}">` : ''}
@@ -505,7 +523,7 @@ function article(s: Signal, index = -1) {
         .split('\n\n')
         .map((p) => `<p>${p}</p>`)
         .join('')}
-      ${s.clue ? action('secret', `${icon('gem', 18)}Clue collected · ${clues().length} of 3 ${icon('chevron', 17)}`, 'chip') : ''}
+      ${id ? action('secret', `${icon('gem', 18)}Clue collected · ${collected} of 3 ${icon('chevron', 17)}`, 'chip') : ''}
       <div class="actions bottom">
       ${s.unsigned ? (s.unsigned.link ? `<a class="secondary original" href="${esc(s.unsigned.link)}" target="_blank" rel="noopener noreferrer">Open original ${icon('next', 16)}</a>` : '') : action(`proof:${s.id}:${previous ?? ''}`, s.versions.length > 1 ? icon('rewind', 17) + 'Rewind' : icon('shield', 17) + 'Verified', 'secondary')}
       ${index < 0 ? action('close', 'Done ' + icon('check', 17), 'primary') : `${index ? tool('track:' + (index - 1), 'Previous signal', 'prev') : ''}${index + 1 < mix.length ? action('track:' + (index + 1), 'Next ' + icon('next', 17), 'primary') : action('finish', 'Finish mix', 'primary')}`}
@@ -513,30 +531,71 @@ function article(s: Signal, index = -1) {
     </section>`;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
-  if (found)
-    toast(clues().length === 3 ? 'Secret frequency unlocked!' : `Clue found! ${clues().length} of 3`);
+  if (id && collected > before)
+    toast(collected === 3 ? 'Secret frequency unlocked!' : `Clue found! ${collected} of 3`);
 }
+const demoHints = new Map([
+  [0, 'A voice in the static'],
+  [2, 'Under the leaves'],
+  [4, 'Sunlight for fuel'],
+]);
+
+function huntPanel(hunt: Hunt) {
+  const slots = [...hunt.slots.values()];
+  if (hunt.count === 3) {
+    if (hunt.id === 'demo')
+      return `<p>You unlocked the encore: a tiny story from the other side of the dial.</p>
+      <img class="bonus" alt="" src="/art/11.webp"><h2>The station between stations</h2><p>Every night at 2:17 the old receiver played a minute of birdsong. We followed the signal to an empty greenhouse, where a microphone was wired to a timer. On the wall someone had taped a note: “For the night shift, so they get a little morning too.”</p>`;
+    const rewards = slots.filter(({ found, signal }) => found && signal.details?.encore);
+    return (
+      `<h3>Encore unlocked · 3 of 3</h3>` +
+      (rewards.length
+        ? rewards
+            .map(
+              ({ signal }) =>
+                `<div class="encore"><b>${esc(stations[signal.station]!)} · ${esc(signal.title)}</b><p>${esc(signal.details!.encore!)}</p></div>`,
+            )
+            .join('')
+        : `<h2>The midnight operator</h2><p>Three lights blinked on the silent switchboard. The operator turned up the volume. “We heard you,” said a voice from a star that had gone dark a hundred years ago.</p>`)
+    );
+  }
+  const solo = hunt.id.startsWith('solo:');
+  const guide = solo
+    ? 'Find three different posts on this station.'
+    : 'Find one clue from each of three different publishers.';
+  const hints = slots
+    .map(({ signal, found }) => {
+      const hint = hunt.id === 'demo' ? demoHints.get(signal.station) : signal.details?.hint;
+      return action(
+        `station:${signal.station}`,
+        `${stationIcon(signal.station)}<span>${esc(hint || signal.title)}<small>${esc(stations[signal.station]!)}</small></span>${icon(found ? 'done' : 'chevron', 18)}`,
+        'selection hunt-hint' + (found ? ' found' : ''),
+      );
+    })
+    .join('');
+  const missing = 3 - slots.length;
+  const waiting =
+    missing > 0
+      ? `<p>Waiting for ${missing} more ${solo ? 'post' : 'publisher'}${missing === 1 ? '' : 's'} on this frequency.</p>`
+      : '';
+  return `<p>${guide} Open a story to collect its clue.</p><h3>${hunt.count} of 3 clues collected</h3>${hints}${waiting}`;
+}
+
 function secret() {
-  const n = clues().length;
-  modal(
-    'Secret frequency',
-    n === 3
-      ? `<p>You unlocked the encore: a tiny story from the other side of the dial.</p>
-    <img class="bonus" alt="" src="/art/11.webp"><h2>The station between stations</h2><p>Every night at 2:17 the old receiver played a minute of birdsong. We followed the signal to an empty greenhouse, where a microphone was wired to a timer. On the wall someone had taped a note: “For the night shift, so they get a little morning too.”</p>`
-      : `<p>Three stations each hid a clue in a story. Open the right signals to unlock a bonus story.</p>` +
-          ['A voice in the static', 'Under the leaves', 'Sunlight for fuel']
-            .map((hint, i) => {
-              const station = i * 2;
-              const done = clues().some((s) => s.station === station);
-              return action(
-                'station:' + station,
-                `${stationIcon(station)}${hint}${icon(done ? 'done' : 'chevron', 18)}`,
-                'selection',
-              );
-            })
-            .join(''),
-    'gem',
-  );
+  const picker =
+    hunts.size > 1
+      ? `<label class="frequency-picker">Choose a hunt<select id="frequency">
+    ${[...hunts.values()].map(({ id, count }) => `<option value="${id}" ${tuned === id ? 'selected' : ''}>${esc(huntName(id))} · ${count}/3</option>`).join('')}
+  </select></label>`
+      : '';
+  modal('Secret frequency', picker + huntPanel(hunts.get(tuned)!), 'gem');
+  if (picker)
+    $<HTMLSelectElement>('#frequency').onchange = () => {
+      tuned = selection('#frequency');
+      renderSide();
+      secret();
+      $('#frequency').focus();
+    };
 }
 const exportable = () => saved.map(find).filter((s) => s && !s.unsigned);
 function pirate() {
@@ -560,7 +619,7 @@ function pirate() {
           stories
             .map((s) => {
               const i = pinnedStation(s.pin);
-              return `<details><summary>${esc(s.title)}</summary><b>${i < 0 ? 'Unknown publisher' : esc(stations[i]!) + ' · pinned'}</b><code>${s.pin}</code><p>${esc(s.body)}</p></details>`;
+              return `<details><summary>${esc(s.title)}</summary><b>${i < 0 ? 'Unknown publisher' : esc(stations[i]!) + ' · pinned'}</b><code>${s.pin}</code><p>${esc(splitClue(s).body)}</p></details>`;
             })
             .join(''),
         'shield',

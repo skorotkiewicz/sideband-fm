@@ -1,3 +1,4 @@
+import { splitClue } from '../clue';
 import { diffWordsWithSpace } from 'diff';
 import { hash, type FeedEvent, type Story } from '../index';
 import { stations as demos } from '../stations';
@@ -47,7 +48,16 @@ function cover(story: Story, station: number) {
 }
 
 function metadata(story: Story) {
-  return `${story.topic} · ${story.minutes} min read${story.clue ? ' · Hidden clue' : ''}`;
+  const { details } = splitClue(story);
+  return [
+    story.topic,
+    `${story.minutes} min read`,
+    details && 'Hidden clue',
+    details?.frequency,
+    details?.hint,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function compare(before: Story, after: Story, station: number, from: number, to: number) {
@@ -67,7 +77,10 @@ export function compare(before: Story, after: Story, station: number, from: numb
   difference('Image description', before.image?.alt ?? '', after.image?.alt ?? '');
   if (before.summary !== before.body || after.summary !== after.body)
     difference('Summary', before.summary, after.summary);
-  difference('Text', before.body, after.body);
+  const left = splitClue(before),
+    right = splitClue(after);
+  difference('Text', left.body, right.body);
+  if (left.details?.encore !== right.details?.encore) sections.push('<h3>Encore changed</h3>');
   difference('Details', metadata(before), metadata(after));
   return sections.join('') || '<p>These versions have identical content.</p>';
 }
@@ -78,7 +91,10 @@ function changeLabel(versions: FeedEvent[], index: number, station: number) {
   const b = revisionStory(versions[index]!);
   const changes = [];
   if (a.title !== b.title) changes.push('Title changed');
-  if (a.body !== b.body) changes.push('Text edited');
+  const left = splitClue(a),
+    right = splitClue(b);
+  if (left.details?.encore !== right.details?.encore) changes.push('Encore changed');
+  if (left.body !== right.body) changes.push('Text edited');
   else if (a.summary !== b.summary) changes.push('Summary edited');
   const oldCover = coverFor(a, station),
     newCover = coverFor(b, station);
@@ -90,10 +106,11 @@ function changeLabel(versions: FeedEvent[], index: number, station: number) {
 }
 
 function snapshot(story: Story, station: number) {
-  return `<div class="past-story"><h2>${esc(story.title)}</h2><small>${metadata(story)}</small>
+  const { body } = splitClue(story);
+  return `<div class="past-story"><h2>${esc(story.title)}</h2><small>${esc(metadata(story))}</small>
     ${coverFor(story, station) ? cover(story, station) : ''}
-    ${story.summary !== story.body ? `<p>${esc(story.summary)}</p>` : ''}
-    <div>${esc(story.body)}</div></div>`;
+    ${story.summary !== body ? `<p>${esc(story.summary)}</p>` : ''}
+    <div>${esc(body)}</div></div>`;
 }
 
 export function proofDetails(event: FeedEvent) {

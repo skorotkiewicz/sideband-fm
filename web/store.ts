@@ -1,3 +1,4 @@
+import { splitClue, type ClueDetails } from '../clue';
 import { replay, sync, type FeedEvent, type Story } from '../index';
 import { stations as demos } from '../stations';
 import { coverFor } from './rewind';
@@ -8,6 +9,7 @@ import { integrityReason, json, loadFeed, type Snapshot, type Source } from './f
 
 export type Signal = Story & {
   cover?: string;
+  details?: ClueDetails;
   station: number;
   id: string;
   time: number;
@@ -134,6 +136,7 @@ export function signals() {
     for (const [seq, post] of replay(log).posts) {
       all.push({
         ...post.story,
+        ...splitClue(post.story),
         cover: coverFor(post.story, station),
         station,
         id: `${station}-${seq}`,

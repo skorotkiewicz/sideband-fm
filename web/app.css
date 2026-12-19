@@ -1605,3 +1605,44 @@ summary {
     flex: 1 0 75%;
   }
 }
+
+/* Secret frequencies */
+.secret small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #6048be;
+  font-weight: 650;
+}
+.frequency-picker {
+  display: grid;
+  gap: 7px;
+  margin: 20px 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.frequency-picker select {
+  width: 100%;
+  min-width: 0;
+}
+.hunt-hint, .encore {
+  overflow-wrap: anywhere;
+}
+.hunt-hint small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.hunt-hint.found .done {
+  color: #197451;
+}
+.encore {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid #c5b9eb;
+  background: #eee9ff;
+  border-radius: 12px;
+}
+.encore p {
+  white-space: pre-wrap;
+}

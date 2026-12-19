@@ -1,3 +1,6 @@
+import { parse } from 'yaml';
+import { z } from 'zod';
+import { clueBody, clueDetails } from './clue.js';
 import { activeSigner, history, pendingRotation, withLock, writeJSON } from './publisher-state.js';
 import { lstat, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join, normalize } from 'node:path';
@@ -43,12 +46,45 @@ async function readCover(
   return { type, alt, data: data.toString('base64') };
 }
 
+const clueHeader = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  clue: z.boolean(),
+  ...clueDetails.shape,
+});
+
+// Only opt in when the post declares a clue. Existing Markdown (including
+// unrelated front matter) must not acquire an amendment just by rebuilding.
+function frontMatter(text: string, file: string) {
+  const header = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!header) {
+    if (/^---[ \t]*\r?\n/.test(text) && /^clue[ \t]*:/m.test(text))
+      throw new Error(`Unclosed clue front matter in ${file}.`);
+    return { text, clue: false };
+  }
+  if (!/^clue[ \t]*:/m.test(header[1]!)) return { text, clue: false };
+  try {
+    if (Buffer.byteLength(header[1]!) > 8192) throw new Error('Front matter exceeds 8 KiB.');
+    const parsed = parse(header[1]!, { maxAliasCount: 0 });
+    const { title, clue, ...details } = clueHeader.parse(parsed);
+    return { text: text.slice(header[0].length).trim(), title, clue, details };
+  } catch (error) {
+    throw new Error(
+      `Invalid clue front matter in ${file}: ${error instanceof Error ? error.message : error}`,
+    );
+  }
+}
+
 async function markdown(source: string, file: string): Promise<Story> {
-  const text = (await readFile(join(source, file), 'utf8')).trim();
+  const {
+    text,
+    title: heading,
+    clue,
+    details,
+  } = frontMatter((await readFile(join(source, file), 'utf8')).trim(), file);
   const cover = /^!\[([^\]\r\n]*)\]\((?:\.\/)?([^()\r\n]+)\)[ \t]*$/m.exec(text);
   const image = cover ? await readCover(source, cover[2]!, cover[1]!) : undefined;
   const body = cover ? text.replace(cover[0], '').trim() || image?.alt || file.slice(0, -3) : text;
-  const title = /^#\s+([^\n]+)/.exec(body)?.[1]?.trim() || file.slice(0, -3);
+  const title = heading || /^#\s+([^\n]+)/.exec(body)?.[1]?.trim() || file.slice(0, -3);
   const summary =
     body
       .replace(/^# [^\n]*\n?/, '')
@@ -56,7 +92,16 @@ async function markdown(source: string, file: string): Promise<Story> {
       .slice(0, 400)
       .toWellFormed() || title;
   const minutes = Math.max(1, Math.ceil(body.split(/\s+/).length / 220));
-  return { title, summary, body, minutes, topic: 'Tech', art: 0, clue: false, ...(image ? { image } : {}) };
+  return {
+    title,
+    summary,
+    body: clue ? clueBody(body, details!) : body,
+    minutes,
+    topic: 'Tech',
+    art: 0,
+    clue,
+    ...(image ? { image } : {}),
+  };
 }
 
 // A remote source is an explicit build setting, never an address taken from

@@ -143,3 +143,52 @@ test('imports local RSS and remote Atom as signed, attributed copies and preserv
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+test('publishes Markdown clues, signs the reward, preserves ordinary posts and rejects invalid settings', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'sideband-clue-'));
+  const run = (file: string) => Bun.spawnSync([process.execPath, file, 'init'], { cwd });
+  const read = async () => JSON.parse(await readFile(join(cwd, 'public/events.json'), 'utf8'));
+  const file = join(cwd, 'posts/night.md');
+  const header = `---\ntitle: Night train\nclue: true\nfrequency: midnight-radio\nhint: "Look up: the last train"\nencore: Find platform 9\n---\n\nHi`;
+  try {
+    expect(run(join(import.meta.dir, 'bin.ts')).exitCode).toBe(0);
+    await mkdir(join(cwd, 'posts'));
+    await writeFile(
+      join(cwd, 'build.ts'),
+      `import { sideband } from ${JSON.stringify(join(import.meta.dir, 'main.ts'))}; await sideband({source: './posts', output: './public'});`,
+    );
+    await writeFile(file, header.replaceAll('\n', '\r\n'));
+    await writeFile(join(cwd, 'posts/solo.md'), '---\nclue: true\n---\n# Solo\n\nHello');
+    const ordinary = '---\ntitle: Unrelated\n---\n\nNo clue';
+    await writeFile(join(cwd, 'posts/other.md'), ordinary);
+    expect(run('build.ts').exitCode).toBe(0);
+    const [post, other, solo] = await read();
+    const { splitClue } = await import('./clue');
+    expect(post.payload.story).toMatchObject({ title: 'Night train', clue: true, summary: 'Hi' });
+    expect(splitClue(post.payload.story)).toEqual({
+      body: 'Hi',
+      details: { frequency: 'midnight-radio', hint: 'Look up: the last train', encore: 'Find platform 9' },
+    });
+    expect(other.payload.story).toMatchObject({ body: ordinary, clue: false });
+    expect(solo.payload.story).toMatchObject({ title: 'Solo', clue: true, body: '# Solo\n\nHello' });
+    expect(verify(post.feed, post)).toEqual(post);
+    const tampered = structuredClone(post);
+    tampered.payload.story.body = tampered.payload.story.body.replace('platform 9', 'platform 4');
+    expect(() => verify(post.feed, tampered)).toThrow('signature');
+    expect(run('build.ts').exitCode).toBe(0);
+    expect(await read()).toHaveLength(3);
+    await writeFile(file, header.replace('platform 9', 'platform 7'));
+    expect(run('build.ts').exitCode).toBe(0);
+    const edited = await read();
+    expect(verify(post.feed, edited[3], solo).payload).toMatchObject({
+      type: 'amend',
+      target: 1,
+      story: { clue: true },
+    });
+    await writeFile(file, header.replace('midnight-radio', 'bad name'));
+    expect(run('build.ts').exitCode).not.toBe(0);
+    expect(await read()).toEqual(edited);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});

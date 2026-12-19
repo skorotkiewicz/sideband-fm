@@ -181,6 +181,20 @@ await sideband({
           <tr><td>image?</td><td>Object containing exactly <code>type</code>, <code>alt</code> and <code>data</code>, all strings.</td></tr>
         </tbody></table>
         <p>For an image use <code>image/png</code>, <code>image/jpeg</code> or <code>image/webp</code>. Alt text may be empty, up to 300 code units. Encode up to 192 KiB as standard Base64 (1–262,144 characters with at most two trailing <code>=</code> signs). Do not include a data URL prefix. Omit the image to remove it in a new revision.</p>
+        <h3>Secret frequencies</h3>
+        <p>To publish a clue, start a Markdown post with YAML front matter. Omit <code>frequency</code> for a hunt across three posts on your own station.</p>
+        <pre><code>---
+title: The forgotten transmission
+clue: true
+frequency: midnight-radio
+hint: Listen for the last train
+encore: The station clock stopped at 03:17.
+---
+
+At midnight the platform radio came to life.</code></pre>
+        <p>With a shared frequency, three distinct publisher roots each contribute one find. A repeated post, mirror or signing-key rotation cannot add another root. Names are open labels, not endorsements. Open <b>Secret frequency</b> in the reader to pick a hunt. Progress is derived from local reading history and the current verified posts.</p>
+        <p>This is an optional reader convention, not a new wire field. For <code>clue: true</code>, the signed body can end with two LF characters, the literal <code>[sideband:clue] </code> (including one trailing space), then one JSON object. Its only allowed keys are optional strings: <code>frequency</code> (1–48 lowercase ASCII letters or digits separated into groups by single hyphens), <code>hint</code> (1–120) and <code>encore</code> (1–1,000). The full body including the suffix must fit 12,000 code units.</p>
+        <p>Verify the unmodified event first. For display only, split on the final marker and treat malformed or unknown footers as literal text. Never interpret hints or rewards as HTML. Clues and encores are public, not encrypted or access-controlled; older readers can display them directly.</p>
       </section>
       <section id="signing">
         <h2>Signing &amp; hashing</h2>
