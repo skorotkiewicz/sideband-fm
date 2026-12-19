@@ -152,7 +152,12 @@ async function inputs(source: string, url?: string) {
 }
 
 /** Publish Markdown or sign attributed copies of RSS and Atom entries. */
-export async function sideband({ source, output, name, url }: SidebandOptions) {
+export async function sideband(options: SidebandOptions) {
+  return (await broadcast(options)).head;
+}
+
+// Collect the CLI report inside the build lock. The public API still returns a Head.
+export async function broadcast({ source, output, name, url }: SidebandOptions) {
   return withLock(async () => {
     const key = await activeSigner();
     const { log, files } = await history(key.pin);
@@ -165,15 +170,22 @@ export async function sideband({ source, output, name, url }: SidebandOptions) {
     const { posts } = replay(log);
     const input = await inputs(source, url);
     if ('name' in input) name ??= input.name;
+    const counts = { added: 0, amended: 0, unchanged: 0, clues: 0 };
     for (const { file, read } of input.posts) {
       const story = await read();
+      if (story.clue) counts.clues++;
       const target = files.get(file);
       if (target === undefined) {
         log.push(publish(key, log.at(-1), { type: 'post', story }));
         files.set(file, log.length);
+        counts.added++;
       } else {
         const previous = posts.get(target)?.story;
-        if (isDeepStrictEqual(previous, story)) continue;
+        if (isDeepStrictEqual(previous, story)) {
+          counts.unchanged++;
+          continue;
+        }
+        counts.amended++;
         log.push(publish(key, log.at(-1), { type: 'amend', target, story }));
       }
     }
@@ -198,6 +210,6 @@ export async function sideband({ source, output, name, url }: SidebandOptions) {
       head: 'head.json',
       events: 'events.json',
     });
-    return head;
+    return { head, counts };
   });
 }

@@ -2,6 +2,62 @@
 
 A Bun + TypeScript feed library and a local reader for signed, append-only publications. The demo has seven fictional stations, twelve original stories and no external content requests until you look up a blog or feed.
 
+## 0.2.0 · Command the Airwaves
+
+Publish from your terminal without writing TypeScript. In a **new project outside the public web root**, accept the Markdown defaults for this example:
+
+```sh
+bun add sideband-fm
+bunx sideband-fm init
+mkdir -p posts
+echo 'Hello, world!' > posts/hello.md
+bunx sideband-fm broadcast
+bunx sideband-fm doctor
+```
+
+Back up `.sideband/` privately and move `.sideband/secret` offline. Never serve or commit that directory. `broadcast` builds **local files**, not a deployment. Upload `feed.json`, `head.json` and `events.json` from the output directory together. Rebuild and deploy before the checkpoint expires, even without edits.
+
+`init` prompts for the station name, optional website URL, Markdown or RSS/Atom source and output. `init --yes` or noninteractive input uses `./posts` and `./public/sideband` without prompts. Existing configuration is reused, not replaced. `init` never overwrites an existing identity.
+
+**Upgrading an existing blog?** Do not run `init` again. Keep your original private state. To use the CLI, copy the same settings from your `sideband()` call to `sideband.config.json` in your project root:
+
+```json
+{
+  "name": "Midnight Thoughts",
+  "url": "https://example.com",
+  "source": "./posts",
+  "output": "./public/sideband"
+}
+```
+
+`name` and `url` are optional. `source` can also be a local XML file or a direct HTTPS RSS/Atom URL. Only use trusted configurations. Run the commands from the project root.
+
+| `bunx sideband-fm …` | Action |
+| --- | --- |
+| `broadcast` | Sign changes, count new/edited/unchanged posts and current clues, refresh the head. |
+| `identity` / `rotate [--root FILE]` | Inspect public keys or stage a rotation for the next build. |
+| `rewind` | List the private, verified publication history. |
+| `rewind hello.md --diff` | Compare consecutive edits. Use `rewind 1` for the post originally published at event #1. |
+| `doctor [URL]` | Check identity, signer, key permissions (POSIX), private history and current output. Optionally compare the deployed checkpoint. |
+| `verify [URL] [--pin ROOT]` | Verify a complete signed feed and head without subscribing. With no URL, check the configured local output. |
+
+### Read from the terminal
+
+No publisher identity, Bun server or browser required. Use a domain, blog URL or direct feed URL. Check the root against a trusted source **before** pinning: a successful unpinned verification only proves internal consistency. Noninteractive subscriptions require `--pin` followed by the confirmed 64-character public root, or `--unsigned` for RSS/Atom.
+
+```sh
+bunx sideband-fm verify https://example.com/sideband/feed.json
+bunx sideband-fm tune https://example.com/sideband/feed.json
+bunx sideband-fm tune https://example.org/rss.xml --unsigned
+bunx sideband-fm tune
+bunx sideband-fm remix --minutes 10 --topic Tech --read
+bunx sideband-fm tune https://example.org/rss.xml --remove
+```
+
+`tune` lists subscriptions. Use the exact listed URL to remove a station and its checkpoint. `remix` fetches current stories and prints summaries, or full text with `--read`. The default budget is 10 minutes (1–240). It skips failed stations and exits nonzero if any failed. Network requests use HTTPS or local HTTP, without redirects or credentials. Signed feeds are checked against saved roots and event hashes; XML stays unsigned.
+
+CLI subscriptions live in `~/.sideband-fm/stations.json` (override the directory with `SIDEBAND_READER_DIR`). This file contains station URLs, names and trust checkpoints, not articles or reading history. It is separate from the web reader and the publisher’s `.sideband/` directory.
+
 ## Library: publish a blog
 
 Use `sideband()` from `sideband-fm` to publish a blog. It reads Markdown, RSS 2.0 or Atom, signs new posts and edits, and writes the feed files. You don’t need to call the low-level functions yourself.
@@ -53,7 +109,7 @@ Use `bunx sideband-fm identity` in the project to check the root, publishing key
    ```
 
    `--root` takes a **file path**, never the secret itself. For the first rotation of an existing site with `.sideband/secret` still in place, `bunx sideband-fm rotate` uses that file. Move it offline afterward. For an isolated rotation, preinstall the CLI on the offline machine, transfer the latest trusted history there, then transfer just the new private `signer.json` securely back into the build project. Do not copy the root to CI.
-3. Run your usual `sideband()` build and deploy all three JSON files together. The next build appends one `rotate` event even if no articles changed. The CLI alone does not publish. No resubscription is needed. Rotate again **before 90 days**. If the signer has expired or been lost, the root and the last trusted history can still authorize its replacement.
+3. Run your usual `sideband()` build and deploy all three JSON files together. The next build appends one `rotate` event even if no articles changed. The rotation command alone does not publish. No resubscription is needed. Rotate again **before 90 days**. If the signer has expired or been lost, the root and the last trusted history can still authorize its replacement.
 
 A grant binds the root, publishing key, validity interval, next sequence and preceding event hash. New heads must use the final event’s authorization. A reader that has observed a rotation rejects the old signer, while historical revisions remain verifiable. Rotation is not retroactive revocation: isolated readers can still be shown a fork by a compromised, unexpired key. Use a known-good checkpoint for recovery. Losing or compromising the **root** requires a new identity and independent confirmation by subscribers.
 

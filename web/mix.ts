@@ -1,14 +1,20 @@
-import type { Signal } from './store';
+type Track = { id: string; station: number; minutes: number; topic: string };
 
 // Keep one wildcard from the least recently visited station, then favor the
 // chosen topic. Replay read stories only once the inbox is empty.
-export function mixtape(items: Signal[], recent: string[], budget: number, topic: string, shuffle: boolean) {
+export function mixtape<T extends Track>(
+  items: T[],
+  recent: string[],
+  budget: number,
+  topic: string,
+  shuffle: boolean,
+) {
   const unread = items.filter((s) => !recent.includes(s.id));
   const pool = (unread.length ? unread : items).filter((s) => s.minutes <= budget);
-  const mix: Signal[] = [];
+  const mix: T[] = [];
   if (!pool.length) return mix;
   const order = new Map(pool.map((s, i) => [s.id, shuffle ? Math.random() : i]));
-  const rank = (s: Signal) => {
+  const rank = (s: T) => {
     const pos = recent.findIndex((id) => id.startsWith(`${s.station}-`));
     return pos === -1 ? Infinity : pos;
   };

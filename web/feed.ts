@@ -1,5 +1,5 @@
-import { readText } from '../read-text';
-import { sync, type FeedEvent, type Head } from '../index';
+import { readText } from '../read-text.js';
+import { sync, type FeedEvent, type Head } from '../index.js';
 
 export type Snapshot = { head: Head; log: FeedEvent[] };
 export type Source = { url: string; name: string; pin: string };

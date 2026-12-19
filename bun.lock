@@ -7,6 +7,7 @@
       "dependencies": {
         "@noble/curves": "^2.5.1",
         "@noble/hashes": "^2.5.1",
+        "diff": "^9.0.0",
         "htmlparser2": "10.1.0",
         "saxes": "6.0.0",
         "yaml": "2.9.1",
@@ -15,7 +16,6 @@
       "devDependencies": {
         "@fontsource-variable/dm-sans": "^5.3.1",
         "@types/bun": "latest",
-        "diff": "^9.0.0",
         "lucide": "^1.94.0",
         "typescript": "^7",
       },

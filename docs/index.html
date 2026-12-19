@@ -31,6 +31,7 @@
       <h2>Getting started</h2>
       <a href="#overview" aria-current="location"><svg><use href="#radio"/></svg>Overview</a>
       <a href="#quick-start"><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>Quick start</a>
+      <a href="#cli"><svg viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m8 0h8"/></svg>Command line</a>
       <h2>Wire format</h2>
       <a href="#discovery"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m16 8-2.3 5.7L8 16l2.3-5.7z"/></svg>Discovery</a>
       <a href="#manifest"><svg viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5v6h5M8 12h7m-7 4h5"/></svg>Feed manifest</a>
@@ -49,7 +50,7 @@
     <main>
       <section id="overview">
         <div class="hero">
-          <div class="label"><svg><use href="#radio"/></svg>Wire v1 <b>·</b> 0.1.0</div>
+          <div class="label"><svg><use href="#radio"/></svg>Wire v1 <b>·</b> 0.2.0</div>
           <h1>Sideband protocol</h1>
           <p>A signed feed that lets readers verify who published a story and see exactly how it changed.</p>
           <div class="links"><a class="primary" href="#quick-start">Quick start <svg><use href="#arrow"/></svg></a><a href="#vectors">Test vectors <svg><use href="#arrow"/></svg></a></div>
@@ -71,18 +72,22 @@
 }</code></pre>
           <div class="caption" aria-live="polite"><span><b>Manifest.</b> Find the publisher’s root key and the two sibling files.</span><a href="#manifest">Field reference <svg><use href="#arrow"/></svg></a></div>
         </div>
-        <p class="note">This specification documents <strong>Wire v1</strong> as implemented by <strong>sideband-fm 0.1.0</strong>. The signing prefix is <code>sideband:v1</code>, independent of the package version.</p>
+        <p class="note">This specification documents <strong>Wire v1</strong> as implemented by <strong>sideband-fm 0.2.0</strong>. The signing prefix is <code>sideband:v1</code>, independent of the package version.</p>
       </section>
       <section id="quick-start">
         <h2>Quick start</h2>
-        <p>Start in a new blog directory, outside the public web root. With Bun installed, create one Markdown post and initialize a publisher.</p>
+        <p>Start in a new blog directory, outside the public web root. With Bun installed, initialize a publisher and accept the default Markdown paths for this example.</p>
         <pre><code>bun add sideband-fm
 bunx sideband-fm init
-mkdir posts
+mkdir -p posts
 echo 'Hello, world!' &gt; posts/hello.md</code></pre>
         <p>Back up <code>.sideband/</code> privately. Move the root secret <code>.sideband/secret</code> offline. Keep the private signer and history in the build project. Never deploy this directory.</p>
-        <h3>Publish a post</h3>
-        <p>Save this as <code>sideband.ts</code>. Replace the example URL with your own.</p>
+        <h3>Build the signed feed</h3>
+        <pre><code>bunx sideband-fm broadcast
+bunx sideband-fm doctor</code></pre>
+        <p>Deploy only the public output. See the <a href="#cli">CLI reference</a> for checking a live deployment.</p>
+        <h3>Alternative: use the library</h3>
+        <p>Instead of the CLI build, save this as <code>sideband.ts</code>. Replace the example URL with your own.</p>
         <pre><code>import { sideband } from "sideband-fm";
 
 await sideband({
@@ -95,6 +100,29 @@ await sideband({
         <h3>Publish an edit</h3>
         <p>Edit the same file and rerun the build. Its filename identifies the original post. A changed story appends an <code>amend</code> event. An unchanged build refreshes the head without duplicating posts. Removing a file does not retract the story.</p>
         <aside><b>Keep the feed fresh.</b> The static publisher issues heads for up to seven days. Rebuild and deploy before expiry, even without edits. A signer nearing expiry can shorten that window.</aside>
+      </section>
+      <section id="cli">
+        <h2>Command line</h2>
+        <p>Sideband FM 0.2.0 · Command the Airwaves. Run <code>bunx sideband-fm --help</code> to list commands.</p>
+        <h3>Set up a station</h3>
+        <p><code>init</code> asks for a station name, website, Markdown or RSS/Atom source and output. Noninteractive shells and <code>init --yes</code> use default paths. Existing configuration is preserved.</p>
+        <p>Already have a publisher? <strong>Do not initialize again.</strong> Copy your library settings into <code>sideband.config.json</code> at the project root:</p>
+        <pre><code>{
+  "name": "Night Radio",
+  "url": "https://radio.example",
+  "source": "./posts",
+  "output": "./public/sideband"
+}</code></pre>
+        <p><code>broadcast</code> signs changes locally and refreshes the checkpoint. It does not upload files. After deploying, pass the feed URL to <code>doctor</code> to compare the live checkpoint with your build.</p>
+        <pre><code>bunx sideband-fm broadcast
+bunx sideband-fm rewind hello.md --diff
+bunx sideband-fm doctor https://radio.example/sideband/feed.json</code></pre>
+        <h3>Listen in the terminal</h3>
+        <p><code>verify</code> checks the signed head and event chain. Compare an unfamiliar root independently before trusting it. <code>tune</code> confirms the root or asks whether to accept unsigned XML. For automation, supply <code>--pin ROOT</code> or <code>--unsigned</code> respectively.</p>
+        <pre><code>bunx sideband-fm verify https://radio.example/sideband/feed.json
+bunx sideband-fm tune https://radio.example
+bunx sideband-fm remix --minutes 10 --read</code></pre>
+        <p><code>remix</code> refreshes subscriptions and prints summaries, or full stories with <code>--read</code>. Run <code>tune</code> alone to list feed URLs and <code>tune URL --remove</code> to forget one. The CLI keeps its own subscriptions and checkpoints in <code>~/.sideband-fm/stations.json</code>, separate from the browser.</p>
       </section>
       <section id="discovery">
         <h2>Discovery</h2>

@@ -1,7 +1,7 @@
 import { Parser } from 'htmlparser2';
-import { readText } from '../read-text';
-import { MAX_XML, parseSyndication, type Syndication } from '../syndication';
-import { FeedAccessError, isManifest, readManifest, request, stationUrl, type Source } from './feed';
+import { readText } from '../read-text.js';
+import { MAX_XML, parseSyndication, type Syndication } from '../syndication.js';
+import { FeedAccessError, isManifest, readManifest, request, stationUrl, type Source } from './feed.js';
 
 export type XmlSource = Omit<Syndication, 'entries'> & { url: string };
 export type XmlFeed = Syndication & { url: string };

@@ -1,5 +1,18 @@
 # Sideband changelog
 
+## 0.2.0 — Command the Airwaves
+
+- Added a guided `init`, `init --yes` for automation, and `broadcast` for config-based local builds without a TypeScript script.
+- Added `verify`, `doctor` and `rewind` with revision diffs. `identity` and `rotate` still use the same publisher state.
+- Added `tune` and `remix` for terminal reading with separate subscriptions, pinned checkpoints and explicit unsigned XML support.
+
+**Upgrading:** Keep `.sideband/` and your existing keys. Continue using the library or copy your build options into `sideband.config.json`. Do not rerun `init`. No Wire v1 changes.
+
+## 0.1.1 — Secret frequencies
+
+- Added signed Markdown clues, optional hints and encores, and shared treasure hunts across independent publishers.
+- Added permanent station removal and local Bun feed fetching to the browser reader.
+
 ## 0.1.0 — First Broadcast
 
 - Published the [Wire v1 specification](https://sekor.eu.org/sideband-fm/) with field definitions, signing rules, key rotation and sync requirements.
