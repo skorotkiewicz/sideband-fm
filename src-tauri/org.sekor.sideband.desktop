@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Sideband
+Comment=Read Sideband, RSS and Atom feeds
+Exec=sideband-desktop
+Icon=org.sekor.sideband
+Terminal=false
+Categories=Network;News;
