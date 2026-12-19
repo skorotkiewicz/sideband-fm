@@ -6,7 +6,7 @@ import { coverFor } from './rewind';
 import { discoverFeed, readXml, type XmlSource, type XmlFeed } from './discovery';
 import { articleLink, entryStory } from '../syndication';
 import { cachedEntries, mergeEntries, type CachedEntry } from './unsigned';
-import { integrityReason, json, loadFeed, type Snapshot, type Source } from './feed';
+import { integrityReason, json, loadFeed, PreviewPaused, type Snapshot, type Source } from './feed';
 
 export type Signal = Story & {
   cover?: string;
@@ -20,13 +20,17 @@ export type Signal = Story & {
 const storage = transport.storage ?? localStorage;
 const unsigned = new Map<number, CachedEntry[]>();
 const cache = new Map<number, Snapshot>();
-const pins: string[] =
-  transport.demos?.map(({ head }) => head.feed) ?? JSON.parse(storage.getItem('pins') ?? '[]');
+const pins: string[] = transport.showDemos ? JSON.parse(storage.getItem('pins') ?? '[]') : [];
 
 // Article IDs start with the station index. Leave empty slots on removal;
 // never renumber other stations or reuse a forgotten station's ID.
 const sources: (Source | XmlSource | null)[] = JSON.parse(storage.getItem('subscriptions') ?? '[]');
-export const stations = [...demos, ...sources.map((s) => s?.name)];
+// Desktop no longer ships demo stations. Reserve the original IDs so old
+// bookmarks, clue progress and publisher histories keep the same owners.
+export const stations = [
+  ...demos.map((name) => (transport.showDemos ? name : undefined)),
+  ...sources.map((s) => s?.name),
+];
 export function stationSource(station: number) {
   return sources[station - demos.length];
 }
@@ -180,8 +184,7 @@ export async function restore() {
     }
     const pin = station < demos.length ? pins[station] : source?.pin;
     if (!pin) continue;
-    // Embedded demos are immutable offline snapshots, not fresh network heads.
-    const saved: Snapshot | null = transport.demos?.[station] ?? JSON.parse(storage.getItem(pin) ?? 'null');
+    const saved: Snapshot | null = JSON.parse(storage.getItem(pin) ?? 'null');
     if (!saved) continue;
     const { head, log } = saved;
     const checked = await sync(pin, [], head, async (i, n) => log.slice(i, i + n), 0);
@@ -192,15 +195,17 @@ export async function restore() {
 // Keep a warning visible until this particular station verifies successfully.
 export const integrityWarnings = new Map<number, string>();
 export async function refresh(following: number[]) {
-  const jobs = [refreshDemos()];
+  const jobs = transport.showDemos ? [refreshDemos()] : [];
   for (const [offset, source] of sources.entries()) {
     const station = demos.length + offset;
     if (!source || !following.includes(station)) continue;
     jobs.push(refreshStation(station, source));
   }
   const results = await Promise.allSettled(jobs);
-  const failure = results.find((r) => r.status === 'rejected');
-  if (failure) throw failure.reason;
+  const failures = results.filter((r) => r.status === 'rejected');
+  // Paused local previews must never mask a real failure on another station.
+  if (failures.length)
+    throw (failures.find((r) => !(r.reason instanceof PreviewPaused)) ?? failures[0]!).reason;
   return results.reduce((sum, r) => sum + (r.status === 'fulfilled' ? r.value : 0), 0);
 }
 
@@ -230,7 +235,6 @@ async function refreshStation(station: number, source: Source | XmlSource) {
 }
 
 async function refreshDemos() {
-  if (transport.demos) return 0;
   const next = await json(await fetch('/pins'));
   if (
     !Array.isArray(next) ||

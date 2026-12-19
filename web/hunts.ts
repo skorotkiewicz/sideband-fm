@@ -23,13 +23,18 @@ function discovered(s: Signal, readSeq: number | undefined) {
   return splitClue(previous.story).details?.frequency === s.details?.frequency;
 }
 
-export function frequencies(items: Signal[], history: string[], revisions: Record<string, number>) {
+export function frequencies(
+  items: Signal[],
+  history: string[],
+  revisions: Record<string, number>,
+  showDemos = true,
+) {
   const hunts = new Map<string, Hunt>();
-  hunts.set('demo', { id: 'demo', slots: new Map(), count: 0 });
+  if (showDemos) hunts.set('demo', { id: 'demo', slots: new Map(), count: 0 });
   const opened = new Set(history);
   for (const signal of items) {
     const id = huntId(signal);
-    if (!id) continue;
+    if (!id || (!showDemos && id === 'demo')) continue;
     const hunt = hunts.get(id) ?? { id, slots: new Map(), count: 0 };
     hunts.set(id, hunt);
     // Shared stations contribute at most one slot per permanent publisher

@@ -90,3 +90,10 @@ test('unknown footers and ordinary text remain readable; clue fields are bounded
   expect(() => clueBody('Text', { encore: '!'.repeat(1001) })).toThrow();
   expect(() => clueBody('x'.repeat(12000), { frequency: 'abc' })).toThrow();
 });
+
+test('desktop shows only real hunts and none for an empty library', () => {
+  expect(frequencies([], [], {}, false).size).toBe(0);
+  const post = publish(createIdentity(), undefined, { type: 'post', story: solo });
+  const hunts = frequencies([signal(0, post), signal(station, post)], [], {}, false);
+  expect([...hunts.keys()]).toEqual([`solo:${station}`]);
+});

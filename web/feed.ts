@@ -56,6 +56,7 @@ export function integrityReason(error: unknown) {
 
 // A blocked destination or unreachable server will not improve by probing more paths.
 export class FeedAccessError extends Error {}
+export class PreviewPaused extends FeedAccessError {}
 
 export async function request(url: URL) {
   const response = await transport.fetchFeed(url);

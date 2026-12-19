@@ -1,11 +1,10 @@
-import type { Snapshot } from './feed.js';
-
 // The desktop entry point replaces only the I/O, before the reader starts.
 export const transport: {
   fetchFeed: (url: URL) => Promise<Response>;
-  demos?: Snapshot[];
+  showDemos: boolean;
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 } = {
+  showDemos: true,
   fetchFeed(url) {
     return fetch('/api/fetch-feed', {
       method: 'POST',

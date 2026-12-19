@@ -11,7 +11,6 @@ use tokio::{net::lookup_host, time::timeout};
 
 const MAX_BYTES: usize = 2_000_000;
 const DEADLINE: Duration = Duration::from_secs(9);
-const DEFAULT_PORTS: &str = "3001,3002";
 
 // Keep these in sync with feed-fetch.ts: no LAN, special use, translation,
 // documentation or cloud metadata addresses. IPv6 is global unicast only.
@@ -125,7 +124,7 @@ async fn destination(url: &Url, ports: &str) -> Result<Vec<SocketAddr>, Reply> {
         if url.scheme() != "http" || !preview_ports(ports)?.contains(&port) {
             return Err(reply(
                 403,
-                "Use HTTP on a port allowed by SIDEBAND_PREVIEW_PORTS.",
+                "Local preview blocked. Use HTTP and restart Sideband with this port in SIDEBAND_PREVIEW_PORTS.",
             ));
         }
         if url.query().is_some() || !preview_file(url.path()) {
@@ -186,7 +185,7 @@ async fn download(raw: &str, ports: &str) -> Result<String, Reply> {
 
 #[tauri::command]
 pub async fn fetch_feed(url: String) -> Reply {
-    let ports = std::env::var("SIDEBAND_PREVIEW_PORTS").unwrap_or_else(|_| DEFAULT_PORTS.into());
+    let ports = std::env::var("SIDEBAND_PREVIEW_PORTS").unwrap_or_default();
     match timeout(DEADLINE, download(&url, &ports)).await {
         Ok(Ok(body)) => reply(200, body),
         Ok(Err(failure)) => failure,
@@ -240,7 +239,7 @@ mod tests {
         ] {
             let url = Url::parse(&format!("http://localhost:3002{path}")).unwrap();
             assert_eq!(
-                destination(&url, DEFAULT_PORTS).await.unwrap(),
+                destination(&url, "3001,3002").await.unwrap(),
                 vec![SocketAddr::from(([127, 0, 0, 1], 3002))]
             );
             assert!(destination(&url, "").await.is_err());
@@ -259,7 +258,7 @@ mod tests {
             "http://localhost:3002/rss.xml#test",
         ] {
             assert!(
-                destination(&Url::parse(url).unwrap(), DEFAULT_PORTS)
+                destination(&Url::parse(url).unwrap(), "3001,3002")
                     .await
                     .is_err(),
                 "{url}"

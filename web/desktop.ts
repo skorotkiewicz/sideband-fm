@@ -1,14 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { PreviewPaused } from './feed';
 import { openLibrary } from './sqlite';
-import type { Snapshot } from './feed';
 import { transport } from './transport';
 
-declare const __SIDEBAND_DEMOS__: Snapshot[];
-
-transport.demos = __SIDEBAND_DEMOS__;
+transport.showDemos = false;
 transport.fetchFeed = async (url) => {
   const reply = await invoke<{ status: number; body: string }>('fetch_feed', { url: url.href });
+  if (reply.status === 403 && url.protocol === 'http:') throw new PreviewPaused(reply.body);
   return new Response(reply.body, { status: reply.status });
 };
 

@@ -1,3 +1,5 @@
+import { stations as demos } from '../stations';
+
 // Persist one JSON record per library setting or feed snapshot. The reader
 // verifies signed logs and validates XML entries after loading, as on the web.
 type Records = Record<string, string>;
@@ -65,6 +67,23 @@ export async function openLibrary(db: Database, legacy: () => Storage, onFailure
     }
     pending[key] = value;
   }
+  // Desktop formerly reserved the first seven IDs for bundled stations.
+  // Retire only those references; external subscription slots must not shift.
+  const keep = (id: string) => Number(id.split('-', 1)[0]) >= demos.length;
+  if (records.following) {
+    const following: number[] = JSON.parse(records.following);
+    update('following', JSON.stringify(following.filter((i) => i >= demos.length)));
+  }
+  for (const key of ['saved', 'history']) {
+    if (!records[key]) continue;
+    const ids: string[] = JSON.parse(records[key]);
+    update(key, JSON.stringify(ids.filter(keep)));
+  }
+  if (records.readRevisions) {
+    const revisions = Object.entries(JSON.parse(records.readRevisions));
+    update('readRevisions', JSON.stringify(Object.fromEntries(revisions.filter(([id]) => keep(id)))));
+  }
+
   return {
     getItem: (key: string) => records[key] ?? null,
     setItem: (key: string, value: string) => update(key, value),

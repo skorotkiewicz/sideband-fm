@@ -44,7 +44,7 @@ import {
 } from 'lucide';
 import { splitClue } from '../clue';
 import { transport } from './transport';
-import { feedUrl } from './feed';
+import { feedUrl, PreviewPaused } from './feed';
 import { bundle, openBundle } from '../bundle';
 import {
   integrityWarnings,
@@ -131,7 +131,9 @@ const topics = ['Any', 'Culture', 'Tech', 'Nature', 'Design'];
 const storage = transport.storage ?? localStorage;
 const read = <T>(key: string, fallback: T): T => JSON.parse(storage.getItem(key) ?? 'null') ?? fallback;
 const write = (key: string, value: unknown) => storage.setItem(key, JSON.stringify(value));
-let following = read('following', [0, 1, 2, 3, 4]).filter((i) => stations[i] !== undefined);
+let following = read('following', transport.showDemos ? [0, 1, 2, 3, 4] : []).filter(
+  (i) => stations[i] !== undefined,
+);
 let history = read<string[]>('history', []);
 let readRevisions = read<Record<string, number>>('readRevisions', {});
 const revision = (s: Signal) => s.unsigned?.revision ?? s.versions.at(-1)!.seq;
@@ -154,7 +156,7 @@ let syncing = false,
 const followed = () => items.filter((s) => following.includes(s.station));
 const find = (id: string) => items.find((s) => s.id === id)!;
 let tuned = '';
-let hunts = frequencies(items, history, readRevisions);
+let hunts = frequencies(items, history, readRevisions, transport.showDemos);
 function huntName(id: string) {
   if (id === 'demo') return 'Sideband demo';
   if (id.startsWith('shared:')) return '#' + id.slice(7);
@@ -180,13 +182,13 @@ function age(time: number) {
 function renderSide() {
   const chosen = (id: string) => (!input.value && id === page ? 'nav-item active' : 'nav-item');
   const count = (arr: Signal[]) => arr.filter(needsReading).length || '';
-  hunts = frequencies(items, history, readRevisions);
+  hunts = frequencies(items, history, readRevisions, transport.showDemos);
   if (!hunts.has(tuned)) {
     const clues = new Map(items.filter((s) => s.clue).map((s) => [s.id, huntId(s)]));
     const latest = history.find((id) => clues.has(id));
-    tuned = (latest && clues.get(latest)) || 'demo';
+    tuned = (latest && clues.get(latest)) || hunts.keys().next().value || '';
   }
-  const collected = hunts.get(tuned)!.count;
+  const collected = hunts.get(tuned)?.count ?? 0;
   $('aside').innerHTML = `
     <nav aria-label="Library">
       <h3>Library</h3>
@@ -205,12 +207,16 @@ function renderSide() {
       ${following.map((i) => action(`station:${i}`, `${stationIcon(i)}<span class="station-name">${esc(stations[i]!)}</span><span class="count">${count(items.filter((s) => s.station === i))}</span>`, chosen(`station:${i}`))).join('')}
       ${!following.length ? action('stations', 'Find stations', 'nav-item') : ''}
     </nav>
-    <button class="secret" data-action="secret">
+    ${
+      hunts.size
+        ? `<button class="secret" data-action="secret">
       <span class="secret-top">${icon('gem', 19)}Secret frequency</span>
       ${hunts.size > 1 ? `<small>${esc(huntName(tuned))} · ${hunts.size} hunts</small>` : ''}
       <span class="progress">${[1, 2, 3].map((n) => `<i class="${collected >= n ? 'filled' : ''}"></i>`).join('')}</span>
       <span>${collected < 3 ? `${collected} of 3 clues collected ${icon('lock', 14)}` : `Encore unlocked ${icon('next', 16)}`}</span>
-    </button>`;
+    </button>`
+        : ''
+    }`;
 }
 function renderHero() {
   if (!mix.length) return '';
@@ -264,6 +270,13 @@ function card(s: Signal) {
   </article>`;
 }
 function render() {
+  const welcome = !transport.showDemos && !stations.some((name) => name !== undefined);
+  document.body.classList.toggle('onboarding', welcome);
+  if (welcome) {
+    $('aside').replaceChildren();
+    if (!$('#welcome')) showWelcome();
+    return;
+  }
   renderSide();
   const query = input.value.toLowerCase().trim();
   const isHome = page === 'home' && !query;
@@ -370,15 +383,41 @@ function confirmRemoval(i: number) {
   $<HTMLButtonElement>('dialog [data-action="stations"]').focus();
 }
 
+function showWelcome() {
+  $('#content').innerHTML = `<section id="welcome" aria-labelledby="welcome-title">
+    <div class="welcome-art">
+      <div class="date">${icon('home', 19)} Sideband Desktop</div>
+      <h1 id="welcome-title">Your frequency<br>starts here.</h1>
+      <img src="/tower.svg" alt="">
+    </div>
+    <div class="welcome-form">
+      <h2>Tune in to your first station</h2>
+      <p>Enter a blog address or a direct feed link. You’ll see the station details before subscribing.</p>
+      ${stationForm(true)}
+      <small>${icon('lock', 15)} Your library stays on this device.</small>
+    </div>
+  </section>`;
+  bindStationForm(true);
+}
+
+function stationForm(first = false) {
+  return `<form id="add-station">
+    <label for="station-url">Blog, Sideband, RSS or Atom URL</label>
+    <input id="station-url" type="text" inputmode="url" spellcheck="false" autocapitalize="none" placeholder="example.com or a feed URL" required maxlength="2048" autocomplete="off" />
+    <button class="primary wide" type="submit">${first ? icon('plus', 17) + 'Add station' : icon('search', 17) + 'Check feed'}</button>
+    <div id="feed-status" role="status"></div>
+  </form>`;
+}
+
 function stationManager() {
+  if ($('#welcome')) {
+    dialog.close();
+    $('#station-url').focus();
+    return;
+  }
   modal(
     'Tune in',
-    `<form id="add-station">
-      <label for="station-url">Blog, Sideband, RSS or Atom URL</label>
-      <input id="station-url" type="text" inputmode="url" spellcheck="false" autocapitalize="none" placeholder="example.com or a feed URL" required maxlength="2048" autocomplete="off" />
-      <button class="primary wide" type="submit">${icon('search', 17)}Check feed</button>
-      <div id="feed-status" role="status"></div>
-    </form>
+    `${stationForm()}
     <h3>Stations</h3>` +
       stations
         .map((name, i) => {
@@ -397,6 +436,10 @@ function stationManager() {
         .join(''),
     'home',
   );
+  bindStationForm();
+}
+
+function bindStationForm(first = false) {
   const form = $<HTMLFormElement>('#add-station');
   const field = $<HTMLInputElement>('#station-url');
   const verify = $<HTMLButtonElement>('#add-station button');
@@ -415,7 +458,7 @@ function stationManager() {
     feedback.textContent = 'Checking the feed…';
     try {
       const result = await preview(field.value);
-      if (!dialog.open || !form.isConnected) return;
+      if (!form.isConnected || (first ? dialog.open : !dialog.open)) return;
       const { source, count } = result;
       const legacy = 'format' in source;
       const head = 'head' in result ? result.head : undefined;
@@ -513,7 +556,7 @@ function article(s: Signal, index = -1) {
   write('history', history);
   render();
   document.body.append($('#toast'));
-  const collected = hunts.get(tuned)!.count;
+  const collected = hunts.get(tuned)?.count ?? 0;
   dialog.className = 'reader';
   dialog.innerHTML = `<div class="reader-top">${index < 0 ? byline(s) : `<b>${icon('tape')} Daily Mixtape · ${index + 1} / ${mix.length}</b>`}${bookmark(s)}${close}</div>
     ${s.cover ? `<img class="reader-art" src="${s.cover}" alt="${esc(s.image?.alt ?? '')}">` : ''}
@@ -660,9 +703,14 @@ async function update(initial = false) {
     status = 'Synced';
     if (!initial) toast(n ? `${n} station update${n === 1 ? '' : 's'}` : 'All stations up to date');
   } catch (e) {
-    status = e instanceof TypeError ? 'Offline' : 'Sync failed';
-    toast(status === 'Offline' ? 'Offline · showing cached signals' : 'Sync failed · kept cached signals');
-    console.error(e);
+    if (e instanceof PreviewPaused) {
+      status = 'Preview paused';
+      if (!initial) toast(e.message);
+    } else {
+      status = e instanceof TypeError ? 'Offline' : 'Sync failed';
+      toast(status === 'Offline' ? 'Offline · showing cached signals' : 'Sync failed · kept cached signals');
+      console.error(e);
+    }
   } finally {
     syncing = false;
     syncStatus();
@@ -858,7 +906,7 @@ input.oninput = () => {
   window.scrollTo(0, 0);
 };
 window.addEventListener('keydown', (e) => {
-  if (dialog.open) return;
+  if (dialog.open || $('#welcome')) return;
   if (e.key === '/' && document.activeElement !== input) {
     e.preventDefault();
     input.focus();

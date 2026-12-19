@@ -79,3 +79,31 @@ test('after migration use only SQLite and flush related actions in order', async
     [6, { subscriptions: '[null]', saved: null }],
   ]);
 });
+
+test('retiring desktop demos leaves external station numbers, pins and revision IDs intact', async () => {
+  const subscriptions = JSON.stringify([null, { name: 'Blog', pin: 'a'.repeat(64) }]);
+  const writes: unknown[] = [];
+  const db: Database = {
+    load: async () => ({
+      revision: 2,
+      migrated: true,
+      records: {
+        subscriptions,
+        following: '[0,4,8]',
+        history: '["1-2","8-3"]',
+        saved: '["8-3","6-1"]',
+        readRevisions: '{"6-1":1,"8-3":5}',
+      },
+    }),
+    migrated: unused,
+    write: async (_, changes) => {
+      writes.push(changes);
+    },
+  };
+  const library = await openLibrary(db, unused, unused);
+  await library.flush();
+  expect(library.getItem('subscriptions')).toBe(subscriptions);
+  expect(writes).toEqual([
+    { following: '[8]', history: '["8-3"]', saved: '["8-3"]', readRevisions: '{"8-3":5}' },
+  ]);
+});

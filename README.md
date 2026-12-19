@@ -173,7 +173,7 @@ Only configure trusted source locations, never visitor-submitted URLs. Network i
 
 ### Sideband Desktop · 0.1.0 (Linux prototype)
 
-The Tauri v2 app embeds the same `web/` reader and seven signed demo stations. It needs no running Bun server or network connection to open the demos. Discovery and sync use native HTTP; signatures, pinning and Rewind still run in the shared reader. Desktop uses SQLite for subscriptions, pinned keys, cached feeds and revisions, reading history, bookmarks, clue progress and mixtape settings. The browser reader and CLI keep their own libraries.
+The Tauri v2 app embeds the same `web/` reader without the sample stations. No Bun server is needed. Enter a blog or feed URL on the welcome screen, click **Add station**, and review the publisher key or unsigned notice before subscribing. Removing the last station brings back the welcome screen. Existing desktop libraries keep their own stations, pins and reading history; only demo entries are retired. Discovery and sync use native HTTP; signatures, pinning and Rewind still run in the shared reader. Desktop uses SQLite for subscriptions, pinned keys, cached feeds and revisions, reading history, bookmarks, clue progress and mixtape settings. The browser reader and CLI keep their own libraries.
 
 **Upgrading Desktop:** Close any older copies first. On the first launch, Desktop imports its previous WebKit records automatically, then clears those records only after SQLite commits. Subsequent launches use an ephemeral webview. No resubscription or publisher key change is needed. Avoid running older builds after migration: they cannot see the SQLite library.
 
@@ -190,7 +190,14 @@ bun run desktop:build               # also package a Linux AppImage where suppor
 
 Restart `desktop:dev` after changing the web assets. The standalone executable requires the system webview libraries, not Bun or Rust. AppImage tooling may download extra dependencies at build time. For a smaller build footprint, set `CARGO_BUILD_JOBS=1`. To test the native transport independently, run `bun run desktop:assets` then `cargo test --manifest-path src-tauri/Cargo.toml`.
 
-Use `bun start` instead to run the browser reader at `http://localhost:3000`. Both readers support the same preview port settings, e.g. `SIDEBAND_PREVIEW_PORTS=3001,3002,4321 bun run desktop:dev`.
+**Desktop localhost previews are off by default.** To sync a local development station, explicitly allow its HTTP port when starting Desktop:
+
+```sh
+SIDEBAND_PREVIEW_PORTS=3001 bun run desktop:dev
+SIDEBAND_PREVIEW_PORTS=3001,3002 ./src-tauri/target/release/sideband-desktop
+```
+
+This setting applies only to that launch. Cached local posts stay readable without preview access. Public HTTPS feeds need no configuration. Use `bun start` for the browser demo with its seven sample stations at `http://localhost:3000`.
 
 ### Read a Sideband feed
 
@@ -207,12 +214,12 @@ The reader tries the advertised link first, then `/sideband/feed.json`, then `/.
 The **browser** reader sends feed URLs to `POST /api/fetch-feed` on its own loopback Bun server. Bun retrieves the content for discovery and sync; the browser parses it and checks Sideband signatures against the pinned root. Desktop passes the URL to a scoped Rust command instead. Neither reader needs a third-party relay or publisher CORS headers.
 
 - **Hosted blogs:** use the final public HTTPS URL (port 443). The reader refuses credentials, redirects and private network destinations. Responses are limited to 2 MB after decompression.
-- **Local testing:** enter `127.0.0.1:3002` or `localhost:3001`. HTTP previews are restricted to `127.0.0.1` and `localhost` on ports `3001,3002` by default. Only the standard Sideband files and XML paths below are accessible, not the local homepage or arbitrary files. Serve only your blog’s `public/` directory to keep the signing key private.
+- **Local testing:** enter `127.0.0.1:3002` or `localhost:3001`. HTTP previews are restricted to `127.0.0.1` and `localhost` on explicitly enabled ports (the browser demo defaults to `3001,3002`). Only the standard Sideband files and XML paths below are accessible, not the local homepage or arbitrary files. Serve only your blog’s `public/` directory to keep the signing key private.
 - **Other preview ports:** restart the reader with `SIDEBAND_PREVIEW_PORTS=3001,3002,4321 bun start`. This list replaces the defaults; set it to an empty string to disable local previews.
 
 ### Unfollow or remove a station
 
-Open **Stations → +**. Click **Following** to stop syncing but keep the station and its data. To forget a station you added, click its trash icon, check the name and URL, then choose **Remove permanently**. This clears its cached articles, bookmarks and reading history from this reader. For Sideband, it also forgets the pinned root and verified history, so confirm the key again if you resubscribe. Built-in demo stations can only be unfollowed.
+Open **Stations → +**. Click **Following** to stop syncing but keep the station and its data. To forget a station you added, click its trash icon, check the name and URL, then choose **Remove permanently**. This clears its cached articles, bookmarks and reading history from this reader. For Sideband, it also forgets the pinned root and verified history, so confirm the key again if you resubscribe. The browser’s built-in demo stations can only be unfollowed.
 
 ### Read RSS and Atom directly
 
