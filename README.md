@@ -171,6 +171,23 @@ Only configure trusted source locations, never visitor-submitted URLs. Network i
 
 ## Reader
 
+### Sideband Desktop · 0.1.0 (Linux prototype)
+
+The Tauri v2 app embeds the same `web/` reader and seven signed demo stations. It needs no running Bun server or network connection to open the demos. Discovery and sync use native HTTP; signatures, pinning and Rewind still run in the shared reader. Desktop subscriptions, bookmarks and history live in this app’s webview storage, separate from the browser and CLI. They are not imported automatically.
+
+To build from source, install Bun, stable Rust/Cargo and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux) (including GTK 3, WebKitGTK 4.1 and OpenSSL). From the repository root:
+
+```sh
+bun install
+bun run desktop:dev                 # builds the assets, then launches Sideband
+bun run desktop:build --no-bundle   # src-tauri/target/release/sideband-desktop
+bun run desktop:build               # also package a Linux AppImage where supported
+```
+
+Restart `desktop:dev` after changing the web assets. The standalone executable requires the system webview libraries, not Bun or Rust. AppImage tooling may download extra dependencies at build time. For a smaller build footprint, set `CARGO_BUILD_JOBS=1`. To test the native transport independently, run `bun run desktop:assets` then `cargo test --manifest-path src-tauri/Cargo.toml`.
+
+Use `bun start` instead to run the browser reader at `http://localhost:3000`. Both readers support the same preview port settings, e.g. `SIDEBAND_PREVIEW_PORTS=3001,3002,4321 bun run desktop:dev`.
+
 ### Read a Sideband feed
 
 Open **Stations → +**, enter a domain (`example.com`), a blog URL, or a direct `feed.json` URL and click **Check feed**. Check the discovered URL and compare the public key with the one from `init` before clicking **Subscribe**. Subsequent syncs use the saved manifest URL and pinned root, not the blog page. Open **Stations → + → fingerprint** to inspect the root and signing periods. Rewind shows the signing key used for the selected revision.
@@ -183,7 +200,7 @@ For automatic discovery, serve the feed at `/sideband/feed.json` or advertise a 
 
 The reader tries the advertised link first, then `/sideband/feed.json`, then `/.well-known/sideband.json` (a Sideband manifest with `head.json` and `events.json` beside it). For local development it also checks `/public/sideband/feed.json`. Direct manifest URLs skip discovery. Once a manifest is found, verification failures stop the lookup.
 
-The local reader sends feed URLs to `POST /api/fetch-feed` on its own loopback Bun server. Bun retrieves the content for discovery and sync; the browser parses it and checks Sideband signatures against the pinned root. No third-party relay or publisher CORS headers are needed.
+The **browser** reader sends feed URLs to `POST /api/fetch-feed` on its own loopback Bun server. Bun retrieves the content for discovery and sync; the browser parses it and checks Sideband signatures against the pinned root. Desktop passes the URL to a scoped Rust command instead. Neither reader needs a third-party relay or publisher CORS headers.
 
 - **Hosted blogs:** use the final public HTTPS URL (port 443). The reader refuses credentials, redirects and private network destinations. Responses are limited to 2 MB after decompression.
 - **Local testing:** enter `127.0.0.1:3002` or `localhost:3001`. HTTP previews are restricted to `127.0.0.1` and `localhost` on ports `3001,3002` by default. Only the standard Sideband files and XML paths below are accessible, not the local homepage or arbitrary files. Serve only your blog’s `public/` directory to keep the signing key private.

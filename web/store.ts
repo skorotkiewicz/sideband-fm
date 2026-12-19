@@ -1,3 +1,4 @@
+import { transport } from './transport';
 import { splitClue, type ClueDetails } from '../clue';
 import { replay, sync, type FeedEvent, type Story } from '../index';
 import { stations as demos } from '../stations';
@@ -18,7 +19,8 @@ export type Signal = Story & {
 };
 const unsigned = new Map<number, CachedEntry[]>();
 const cache = new Map<number, Snapshot>();
-const pins: string[] = JSON.parse(localStorage.getItem('pins') ?? '[]');
+const pins: string[] =
+  transport.demos?.map(({ head }) => head.feed) ?? JSON.parse(localStorage.getItem('pins') ?? '[]');
 
 // Article IDs start with the station index. Leave empty slots on removal;
 // never renumber other stations or reuse a forgotten station's ID.
@@ -177,9 +179,11 @@ export async function restore() {
     }
     const pin = station < demos.length ? pins[station] : source?.pin;
     if (!pin) continue;
-    const saved = localStorage.getItem(pin);
+    // Embedded demos are immutable offline snapshots, not fresh network heads.
+    const saved: Snapshot | null =
+      transport.demos?.[station] ?? JSON.parse(localStorage.getItem(pin) ?? 'null');
     if (!saved) continue;
-    const { head, log } = JSON.parse(saved);
+    const { head, log } = saved;
     const checked = await sync(pin, [], head, async (i, n) => log.slice(i, i + n), 0);
     if (stationSource(station) === source) remember(station, { head, log: checked });
   }
@@ -226,6 +230,7 @@ async function refreshStation(station: number, source: Source | XmlSource) {
 }
 
 async function refreshDemos() {
+  if (transport.demos) return 0;
   const next = await json(await fetch('/pins'));
   if (
     !Array.isArray(next) ||

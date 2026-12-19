@@ -24,12 +24,17 @@
     "prepack": "npm run build",
     "demo": "bun cli.ts",
     "dev": "bun --hot server.ts",
+    "desktop:assets": "bun desktop-assets.ts",
+    "desktop:dev": "tauri dev --no-dev-server",
+    "desktop:build": "tauri build",
     "start": "bun server.ts",
     "test": "bun test",
     "typecheck": "bun check"
   },
   "devDependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
+    "@tauri-apps/api": "2",
+    "@tauri-apps/cli": "2",
     "@types/bun": "latest",
     "lucide": "^1.94.0",
     "typescript": "^7"

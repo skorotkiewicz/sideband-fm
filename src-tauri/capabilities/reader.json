@@ -1,0 +1,6 @@
+{
+  "identifier": "reader",
+  "description": "The bundled reader may request feed text through the restricted native transport.",
+  "windows": ["main"],
+  "permissions": ["allow-fetch-feed"]
+}

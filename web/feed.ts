@@ -1,3 +1,4 @@
+import { transport } from './transport.js';
 import { readText } from '../read-text.js';
 import { sync, type FeedEvent, type Head } from '../index.js';
 
@@ -57,16 +58,7 @@ export function integrityReason(error: unknown) {
 export class FeedAccessError extends Error {}
 
 export async function request(url: URL) {
-  const response = await fetch('/api/fetch-feed', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url: url.href }),
-    credentials: 'omit',
-    redirect: 'error',
-    mode: 'same-origin',
-    cache: 'no-store',
-    signal: AbortSignal.timeout(10000),
-  });
+  const response = await transport.fetchFeed(url);
   if (!response.ok) {
     const message = (await response.text()).slice(0, 120) || 'Station unavailable';
     if ([403, 502, 504].includes(response.status)) throw new FeedAccessError(message);
